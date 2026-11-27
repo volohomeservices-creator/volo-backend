@@ -2050,7 +2050,7 @@ export async function POST(
       if (action === 'APPROVE') {
         const { createWallet } = await import('@/lib/wallet-engine');
         await createWallet(workerId);
-        // Note: Sign-in bonus deposits to Captain wallet after completing required orders configured in Admin Referral Rules
+        // Note: Sign-in bonus deposits to Partner wallet after completing required orders configured in Admin Referral Rules
       }
 
       // Update overall kyc checklist and remarks in worker_kyc table
@@ -2141,7 +2141,7 @@ export async function POST(
           .single();
 
         const workerEmail = (workerUser as any)?.users?.email;
-        const workerName = (workerUser as any)?.users?.full_name || 'Captain';
+        const workerName = (workerUser as any)?.users?.full_name || 'Partner';
 
         if (workerEmail) {
           if (action === 'APPROVE') {
@@ -2239,7 +2239,7 @@ export async function POST(
 
         const { createWallet } = await import('@/lib/wallet-engine');
         await createWallet(workerId);
-        // Note: Sign-in bonus deposits to Captain wallet after completing required orders configured in Admin Referral Rules
+        // Note: Sign-in bonus deposits to Partner wallet after completing required orders configured in Admin Referral Rules
 
         await logAuditAction({
           admin_id: session.user_id,

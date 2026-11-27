@@ -111,7 +111,7 @@ export async function GET(request: Request) {
                 userIds: adminUserIds,
                 type: 'MANUAL_ASSIGNMENT_CREATED',
                 title: 'Manual Assignment Alert',
-                body: `Captain auto-assignment expired for booking #${bId.substring(0, 8).toUpperCase()}. Manual assignment required.`,
+                body: `Partner auto-assignment expired for booking #${bId.substring(0, 8).toUpperCase()}. Manual assignment required.`,
                 data: { booking_id: bId }
               }).catch(() => {});
             }

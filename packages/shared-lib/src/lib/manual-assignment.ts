@@ -260,8 +260,8 @@ export async function acceptManualAssignmentOffer(
     dispatchNotification({
       userId: booking.customer_id,
       type: 'MANUAL_ASSIGNMENT_ACCEPTED',
-      title: 'captain Dispatched',
-      body: 'Your manually assigned captain has accepted the order.'
+      title: 'Partners Dispatched',
+      body: 'Your manually assigned Partners has accepted the order.'
     }),
     dispatchNotification({
       userId: offer.assigned_by,
@@ -333,7 +333,7 @@ export async function rejectManualAssignmentOffer(
     userId: offer.assigned_by,
     type: 'MANUAL_ASSIGNMENT_REJECTED',
     title: 'Manual Offer Rejected',
-    body: `captain rejected your manual offer for booking ${bookingId}. Reason: ${reason || 'None'}`
+    body: `Partners rejected your manual offer for booking ${bookingId}. Reason: ${reason || 'None'}`
   });
 
   // 5. Log Audit Action

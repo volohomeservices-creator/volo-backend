@@ -218,7 +218,7 @@ export async function finalizeBookingFinancials(bookingId: string): Promise<bool
       .update({ status: 'PAID' })
       .eq('booking_id', booking.id);
 
-    // 5. Automatic Referral Processing and Wallet Deposit (Customer & Captain)
+    // 5. Automatic Referral Processing and Wallet Deposit (Customer & Partners)
     try {
       const { processBookingCompletionReferrals } = await import('./wallet-engine');
       await processBookingCompletionReferrals(booking.id);

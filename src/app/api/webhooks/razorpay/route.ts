@@ -88,7 +88,7 @@ export async function POST(request: Request) {
             userId: booking.customer_id,
             type: 'BOOKING_CREATED',
             title: 'Payment received',
-            body: 'Your payment is confirmed. We are assigning a captain.',
+            body: 'Your payment is confirmed. We are assigning a partner.',
           });
         }
       }

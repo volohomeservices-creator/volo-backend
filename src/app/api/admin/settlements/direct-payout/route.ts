@@ -20,7 +20,7 @@ const directPayoutSchema = z.object({
   remarks: z.string().optional()
 });
 
-// GET: Return all direct / promotional payouts and eligible captains with bank accounts
+// GET: Return all direct / promotional payouts and eligible partners with bank accounts
 export async function GET(request: Request) {
   try {
     const session = await requireRole(request, 'admin');
@@ -124,17 +124,17 @@ export async function GET(request: Request) {
       walletMap.set(w.worker_id, Number(w.balance || 0));
     });
 
-    // Format eligible captains with their verified bank accounts & balances
-    const captainsMap = new Map<string, any>();
+    // Format eligible partners with their verified bank accounts & balances
+    const PartnerssMap = new Map<string, any>();
     (bankAccounts || []).forEach((b: any) => {
       const wId = b.worker_id;
-      const userName = b.workers?.users?.full_name || b.account_holder_name || 'Captain';
+      const userName = b.workers?.users?.full_name || b.account_holder_name || 'Partner';
       const userPhone = b.workers?.users?.phone || 'N/A';
       const balance = walletMap.get(wId) ?? 0;
 
       // Keep primary bank account or first verified
-      if (!captainsMap.has(wId) || (b.is_primary && !captainsMap.get(wId).is_primary)) {
-        captainsMap.set(wId, {
+      if (!PartnerssMap.has(wId) || (b.is_primary && !PartnerssMap.get(wId).is_primary)) {
+        PartnerssMap.set(wId, {
           workerId: wId,
           fullName: userName,
           phone: userPhone,
@@ -170,12 +170,12 @@ export async function GET(request: Request) {
             id: `ref_referrer_${ref.id}`,
             referralId: ref.id,
             workerId: ref.referrer_id,
-            captainName: ref.referrer?.full_name || 'Referrer Captain',
+            PartnersName: ref.referrer?.full_name || 'Referrer Partner',
             phone: ref.referrer?.phone || 'N/A',
             role: 'REFERRER',
             typeLabel: 'Referral Invite Bonus',
             referralCode: ref.referral_code,
-            counterpartName: ref.referred?.full_name || 'Invited Captain',
+            counterpartName: ref.referred?.full_name || 'Invited Partner',
             counterpartPhone: ref.referred?.phone || '',
             totalReward: refReward,
             disbursedAmount: paidToReferrer,
@@ -209,12 +209,12 @@ export async function GET(request: Request) {
             id: `ref_referee_${ref.id}`,
             referralId: ref.id,
             workerId: ref.referred_user_id,
-            captainName: ref.referred?.full_name || 'New Captain',
+            PartnersName: ref.referred?.full_name || 'New Partner',
             phone: ref.referred?.phone || 'N/A',
             role: 'REFEREE',
             typeLabel: 'Sign-up Welcome Bonus',
             referralCode: ref.referral_code,
-            counterpartName: ref.referrer?.full_name || 'Inviting Captain',
+            counterpartName: ref.referrer?.full_name || 'Inviting Partner',
             counterpartPhone: ref.referrer?.phone || '',
             totalReward: refereeReward,
             disbursedAmount: paidToReferee,
@@ -238,7 +238,7 @@ export async function GET(request: Request) {
       return {
         id: p.id,
         workerId: p.worker_id,
-        fullName: p.workers?.users?.full_name || 'Captain',
+        fullName: p.workers?.users?.full_name || 'Partner',
         phone: p.workers?.users?.phone || 'N/A',
         amount: Number(p.amount || 0),
         status: p.status,
@@ -261,7 +261,7 @@ export async function GET(request: Request) {
       success: true,
       pendingReferrals,
       payouts: formattedPayouts,
-      captains: Array.from(captainsMap.values())
+      partners: Array.from(PartnerssMap.values())
     });
   } catch (error: any) {
     console.error('[Direct Payout API GET Error]:', error);
@@ -269,7 +269,7 @@ export async function GET(request: Request) {
   }
 }
 
-// POST: Execute a direct Cashfree payout to a captain
+// POST: Execute a direct Cashfree payout to a partner
 export async function POST(request: Request) {
   try {
     const session = await requireRole(request, 'admin');
@@ -291,7 +291,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Worker user account not found.' }, { status: 404 });
     }
 
-    // 2. Fetch captain's bank account
+    // 2. Fetch partner's bank account
     let { data: bankAccount } = await supabaseAdmin
       .from('worker_bank_accounts')
       .select('*')
@@ -312,7 +312,7 @@ export async function POST(request: Request) {
 
     if (!bankAccount) {
       return NextResponse.json({
-        error: 'Captain does not have a registered bank account. Add or verify a bank account first.'
+        error: 'Partner does not have a registered bank account. Add or verify a bank account first.'
       }, { status: 400 });
     }
 
@@ -327,7 +327,7 @@ export async function POST(request: Request) {
         .maybeSingle();
 
       if (wErr || !wallet) {
-        return NextResponse.json({ error: 'Captain wallet record not found.' }, { status: 404 });
+        return NextResponse.json({ error: 'Partner wallet record not found.' }, { status: 404 });
       }
 
       currentWalletBalance = Number(wallet.balance || 0);
@@ -343,7 +343,7 @@ export async function POST(request: Request) {
     // 4. Initialize Cashfree Payout Provider
     const provider = new CashfreePayoutProvider();
     const isLive = provider.isLiveEnabled();
-    const userName = userRec.full_name || bankAccount.account_holder_name || 'Captain';
+    const userName = userRec.full_name || bankAccount.account_holder_name || 'Partner';
     const userPhone = userRec.phone || bankAccount.phone || '';
     const userEmail = userRec.email || bankAccount.email || '';
 
@@ -395,7 +395,7 @@ export async function POST(request: Request) {
     const resolvedPayoutType = payoutType || (payoutSource === 'WALLET_DEDUCTION' ? 'WALLET_WITHDRAWAL' : 'DIRECT_BONUS');
     const resolvedRemarks = remarks || (
       payoutSource === 'WALLET_DEDUCTION'
-        ? `Captain Wallet withdrawal to ${bankAccount.bank_name} (...${bankAccount.account_last_four})`
+        ? `Partner Wallet withdrawal to ${bankAccount.bank_name} (...${bankAccount.account_last_four})`
         : `Direct promotion bonus to ${bankAccount.bank_name} (...${bankAccount.account_last_four})`
     );
 
@@ -424,7 +424,7 @@ export async function POST(request: Request) {
       console.error('[Direct Payout API] Error recording payout row:', insErr);
     }
 
-    // 8. If WALLET_DEDUCTION and not failed, debit the captain wallet
+    // 8. If WALLET_DEDUCTION and not failed, debit the partner wallet
     let newBalance = currentWalletBalance;
     if (payoutSource === 'WALLET_DEDUCTION' && !isFailed) {
       newBalance = Number((currentWalletBalance - amount).toFixed(2));
@@ -448,7 +448,7 @@ export async function POST(request: Request) {
         });
     }
 
-    // 9. Dispatch notification to captain
+    // 9. Dispatch notification to partner
     try {
       await dispatchNotification({
         userId: workerId,

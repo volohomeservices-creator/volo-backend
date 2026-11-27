@@ -1,14 +1,14 @@
 /**
- * Captain Unique ID Generator
+ * Partners Unique ID Generator
  * Standard:
  * V -> Volo
- * T -> Technician / Captain
+ * T -> Technician / Partners
  * Trade -> E (Electrician), P (Plumbing), A (AC Repair), C (Carpentry), CL (Cleaning), PT (Painting), G (General)
  * Number -> 4 digit sequence (e.g., 1001, 1002, 1234)
  * Examples: VTE1001, VTP1234, VTA1005
  */
 
-export function resolveCaptainTradeCode(
+export function resolvePartnersTradeCode(
   skills: string[] = [],
   categoryNames: string[] = []
 ): string {
@@ -34,12 +34,12 @@ export function resolveCaptainTradeCode(
   return 'E'; // Default trade
 }
 
-export async function generateCaptainUniqueId(
+export async function generatePartnersUniqueId(
   supabaseAdmin: any,
   skills: string[] = [],
   categoryNames: string[] = []
 ): Promise<string> {
-  const tradeCode = resolveCaptainTradeCode(skills, categoryNames);
+  const tradeCode = resolvePartnersTradeCode(skills, categoryNames);
   const prefix = `VT${tradeCode}`;
 
   try {
@@ -81,7 +81,7 @@ export async function generateCaptainUniqueId(
 
     return `${prefix}${Date.now().toString().slice(-4)}`;
   } catch (err) {
-    console.warn('Error computing next captain ID code, falling back to random 4-digit:', err);
+    console.warn('Error computing next Partners ID code, falling back to random 4-digit:', err);
     const rand = Math.floor(1000 + Math.random() * 9000);
     return `${prefix}${rand}`;
   }

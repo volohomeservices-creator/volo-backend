@@ -107,10 +107,10 @@ export async function PATCH(
         await dispatchNotification({
           userId: booking.customer_id,
           type: 'BOOKING_ACCEPTED',
-          title: isScheduledManual ? '📅 Scheduled Captain Confirmed' : 'Captain Assigned',
+          title: isScheduledManual ? '📅 Scheduled Partner Confirmed' : 'Partner Assigned',
           body: isScheduledManual
-            ? `A verified captain is locked in for your scheduled appointment on ${timeStrManual}.`
-            : 'A verified captain has been assigned to your booking and is preparing for arrival.',
+            ? `A verified partner is locked in for your scheduled appointment on ${timeStrManual}.`
+            : 'A verified partner has been assigned to your booking and is preparing for arrival.',
           data: { booking_id: id, worker_id: workerId, is_scheduled: isScheduledManual }
         });
 
@@ -170,10 +170,10 @@ export async function PATCH(
       await dispatchNotification({
         userId: booking.customer_id,
         type: 'BOOKING_ACCEPTED',
-        title: isScheduledAuto ? '📅 Scheduled Captain Confirmed' : 'Captain Assigned',
+        title: isScheduledAuto ? '📅 Scheduled Partner Confirmed' : 'Partner Assigned',
         body: isScheduledAuto
-          ? `A verified captain is locked in for your scheduled appointment on ${timeStrAuto}.`
-          : 'A verified captain has been assigned to your booking and is preparing for arrival.',
+          ? `A verified partner is locked in for your scheduled appointment on ${timeStrAuto}.`
+          : 'A verified partner has been assigned to your booking and is preparing for arrival.',
         data: { booking_id: id, worker_id: workerId, is_scheduled: isScheduledAuto }
       });
 
@@ -260,11 +260,11 @@ export async function PATCH(
     let notificationBody = '';
 
     if (status === 'ON_THE_WAY') {
-      notificationTitle = 'captain En Route';
-      notificationBody = 'Your captain is on the way to your location.';
+      notificationTitle = 'partner En Route';
+      notificationBody = 'Your partner is on the way to your location.';
     } else if (status === 'ARRIVED') {
-      notificationTitle = 'captain Arrived';
-      notificationBody = 'Your captain has arrived. Share your OTP to begin the service.';
+      notificationTitle = 'partner Arrived';
+      notificationBody = 'Your partner has arrived. Share your OTP to begin the service.';
     } else if (status === 'COMPLETED') {
       notificationTitle = 'Service Request Completed';
       notificationBody = 'Your home service booking has been marked completed. Thank you!';

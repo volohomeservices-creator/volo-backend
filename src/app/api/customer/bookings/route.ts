@@ -399,8 +399,8 @@ export async function POST(request: Request) {
         type: 'BOOKING_CREATED',
         title: isScheduled ? '📅 Scheduled Booking Confirmed' : 'Booking Confirmed',
         body: isScheduled
-          ? `Your service request for ${item.name} is scheduled for ${formattedDate}. Certified captain matching is underway.`
-          : `Your service request for ${item.name} is successfully registered. Matching nearby certified captains.`,
+          ? `Your service request for ${item.name} is scheduled for ${formattedDate}. Certified partner matching is underway.`
+          : `Your service request for ${item.name} is successfully registered. Matching nearby certified partners.`,
         data: { booking_id: booking.id, is_scheduled: isScheduled }
       });
 
@@ -416,7 +416,7 @@ export async function POST(request: Request) {
       bookingId: booking.id,
       slug,
       message: razorpayCheckout
-        ? 'Complete the Razorpay payment to dispatch a captain.'
+        ? 'Complete the Razorpay payment to dispatch a partner.'
         : 'Booking created successfully.',
       ...(razorpayCheckout ? { razorpay: razorpayCheckout } : {}),
     });

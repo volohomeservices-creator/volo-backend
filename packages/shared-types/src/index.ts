@@ -434,7 +434,7 @@ export interface ProfileCompletionItem {
 export interface ProfileCompletionResult {
   percentage: number;
   isComplete: boolean;
-  isApproved?: boolean; // Specific to workers/captains
+  isApproved?: boolean; // Specific to workers/Partners
   operationalStatus?: string; // PENDING, APPROVED, REJECTED, SUSPENDED
   completedItems: string[];
   missingItems: string[];

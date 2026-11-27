@@ -3,7 +3,7 @@ import { validateBody } from '@/lib/zod-validator';
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-server';
-import { generateCaptainUniqueId } from '@/lib/captain-id';
+import { generatePartnersUniqueId } from '@/lib/partner-id';
 
 // helper to calculate profile completion
 function getCompletionPercentage(user: any, profile: any) {
@@ -177,7 +177,7 @@ export async function PATCH(request: Request) {
         .select('worker_id_code, service_category_ids')
         .eq('id', workerId)
         .single();
-      
+
       if (!currentWorker?.worker_id_code) {
         const { data: wp } = await supabaseAdmin
           .from('worker_profiles')
@@ -194,7 +194,7 @@ export async function PATCH(request: Request) {
           categoryNames = (catRows || []).map((c: any) => c.name);
         }
 
-        const candidateCode = await generateCaptainUniqueId(
+        const candidateCode = await generatePartnersUniqueId(
           supabaseAdmin,
           wp?.skills || [],
           categoryNames
@@ -378,7 +378,7 @@ export async function DELETE(request: Request) {
           user_id: admin.id,
           type: 'ADMIN_BROADCAST',
           title: '⚠️ Worker Account Deactivation Request',
-          body: `Worker/Captain ${user.full_name || user.phone} has requested account deactivation. Pending admin approval.`,
+          body: `Worker/Partner ${user.full_name || user.phone} has requested account deactivation. Pending admin approval.`,
           data: { type: 'ACCOUNT_DELETION_REQUEST', requestId: newReq?.id, role: 'worker' }
         }));
         await supabaseAdmin.from('notifications').insert(notifInserts);

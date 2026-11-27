@@ -142,7 +142,7 @@ export async function PATCH(request: Request) {
             amount: rewardAmount,
             balance_before: prevBal,
             balance_after: newBal,
-            description: 'Captain Referral Bonus - Recruitment Reward'
+            description: 'Partner Referral Bonus - Recruitment Reward'
           });
         } catch (workerWalletErr) {
           console.error('[Admin Referrals] Worker wallet/txn credit failed:', workerWalletErr);

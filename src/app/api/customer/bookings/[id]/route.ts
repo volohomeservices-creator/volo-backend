@@ -52,7 +52,7 @@ export async function GET(
       return NextResponse.json({ error: 'Access denied.' }, { status: 403 });
     }
 
-    // Check if auto-assignment broadcast has expired without captain approval
+    // Check if auto-assignment broadcast has expired without partner approval
     if (booking.status === 'PENDING_ASSIGNMENT' && !booking.worker_id) {
       const { data: queue } = await supabaseAdmin
         .from('assignment_queue')
@@ -98,7 +98,7 @@ export async function GET(
             userIds: admins.map((a: any) => a.id),
             type: 'MANUAL_ASSIGNMENT_CREATED',
             title: 'Manual Assignment Alert',
-            body: `No captain accepted booking #${booking.id.substring(0, 8).toUpperCase()} within the auto-assignment window. Manual assignment required.`,
+            body: `No partner accepted booking #${booking.id.substring(0, 8).toUpperCase()} within the auto-assignment window. Manual assignment required.`,
             data: { booking_id: booking.id }
           }).catch((err) => console.error('Failed to notify admins of manual assignment:', err));
         }
@@ -201,11 +201,11 @@ export async function PATCH(
         return NextResponse.json({ error: 'Cannot cancel completed or already cancelled bookings.' }, { status: 400 });
       }
 
-      // Customer can cancel until the captain approves/accepts
+      // Customer can cancel until the partner approves/accepts
       const nonCancellableStatuses = ['WORKER_ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS'];
       if (nonCancellableStatuses.includes(booking.status)) {
         return NextResponse.json({
-          error: 'Cannot cancel booking once a captain has accepted and approved the assignment.'
+          error: 'Cannot cancel booking once a partner has accepted and approved the assignment.'
         }, { status: 400 });
       }
 

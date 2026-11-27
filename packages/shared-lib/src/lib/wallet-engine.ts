@@ -154,7 +154,7 @@ export async function creditWorkerKycWelcomeBonus(workerId: string): Promise<{ c
       amount: rewardAmount,
       balance_before: prevBal,
       balance_after: newBal,
-      description: `Captain Sign-up Bonus - Welcome Incentive after KYC (Code: ${referral.referral_code})`
+      description: `Partners Sign-up Bonus - Welcome Incentive after KYC (Code: ${referral.referral_code})`
     });
 
     await supabaseAdmin
@@ -171,7 +171,7 @@ export async function creditWorkerKycWelcomeBonus(workerId: string): Promise<{ c
         userId: workerId,
         type: 'REFERRAL_REWARDED',
         title: '🎁 Welcome Sign-up Bonus Credited!',
-        body: `Congratulations! Your KYC is verified. Your ₹${rewardAmount} referral sign-up bonus has been credited to your Captain wallet.`,
+        body: `Congratulations! Your KYC is verified. Your ₹${rewardAmount} referral sign-up bonus has been credited to your Partners wallet.`,
         data: { referral_id: referral.id, amount: rewardAmount.toString() }
       });
     } catch (notifErr) {
@@ -278,7 +278,7 @@ export async function creditCustomerReferralWelcomeBonus(customerId: string): Pr
  *   and referee customer must have >= min_bookings_to_qualify (default 1).
  *   Rewards (both referee welcome bonus and referrer bonus) deposit into wallets
  *   after the referee completes their required order(s).
- * - Worker / Captain Referral: Criteria (min_referrer_bookings & min_bookings_to_qualify)
+ * - Worker / Partners Referral: Criteria (min_referrer_bookings & min_bookings_to_qualify)
  *   are decided by Admin through the Admin Panel. Rewards deposit into wallets
  *   after the referee worker completes their required jobs.
  */
@@ -515,12 +515,12 @@ export async function processBookingCompletionReferrals(bookingId: string): Prom
     }
 
     // =============================================================
-    // 2. CAPTAIN / WORKER REFERRAL PROCESSING
+    // 2. Partners / WORKER REFERRAL PROCESSING
     // =============================================================
     if (booking.worker_id) {
       const workerId = booking.worker_id;
 
-      // 2A. Check if this worker was REFERRED by someone (Captain Referee)
+      // 2A. Check if this worker was REFERRED by someone (Partners Referee)
       const { data: workerRefereeRecord } = await supabaseAdmin
         .from('referrals')
         .select('id, referrer_id, referral_code, reward_amount, referee_reward_amount, status, referee_rewarded_at, rewarded_at')
@@ -538,10 +538,10 @@ export async function processBookingCompletionReferrals(bookingId: string): Prom
 
         const minWorkerJobs = workerSettings?.min_bookings_to_qualify ?? 5;
         const minReferrerJobs = workerSettings?.min_referrer_bookings ?? 1;
-        const captainReferrerReward = Number(workerRefereeRecord.reward_amount || workerSettings?.referrer_reward || 100);
-        const captainRefereeReward = Number(workerRefereeRecord.referee_reward_amount || workerSettings?.referee_reward || 100);
+        const PartnersReferrerReward = Number(workerRefereeRecord.reward_amount || workerSettings?.referrer_reward || 100);
+        const PartnersRefereeReward = Number(workerRefereeRecord.referee_reward_amount || workerSettings?.referee_reward || 100);
 
-        // Count referee captain's completed jobs
+        // Count referee Partners's completed jobs
         const { count: workerCompletedCount } = await supabaseAdmin
           .from('bookings')
           .select('id', { count: 'exact', head: true })
@@ -549,15 +549,15 @@ export async function processBookingCompletionReferrals(bookingId: string): Prom
           .eq('status', 'COMPLETED');
 
         if ((workerCompletedCount || 0) >= minWorkerJobs) {
-          // Count referrer captain's completed jobs
-          const { count: referrerCaptainCompletedCount } = await supabaseAdmin
+          // Count referrer Partners's completed jobs
+          const { count: referrerPartnersCompletedCount } = await supabaseAdmin
             .from('bookings')
             .select('id', { count: 'exact', head: true })
             .eq('worker_id', workerRefereeRecord.referrer_id)
             .eq('status', 'COMPLETED');
 
-          // 1. Credit Referee Captain Sign-in Bonus if not already credited
-          if (!workerRefereeRecord.referee_rewarded_at && captainRefereeReward > 0) {
+          // 1. Credit Referee Partners Sign-in Bonus if not already credited
+          if (!workerRefereeRecord.referee_rewarded_at && PartnersRefereeReward > 0) {
             await createWallet(workerId);
             const { data: wWallet } = await supabaseAdmin
               .from('worker_wallets')
@@ -566,7 +566,7 @@ export async function processBookingCompletionReferrals(bookingId: string): Prom
               .maybeSingle();
 
             const prevBal = Number(wWallet?.balance || 0);
-            const newBal = prevBal + captainRefereeReward;
+            const newBal = prevBal + PartnersRefereeReward;
 
             await supabaseAdmin
               .from('worker_wallets')
@@ -576,10 +576,10 @@ export async function processBookingCompletionReferrals(bookingId: string): Prom
             await supabaseAdmin.from('wallet_transactions').insert({
               worker_id: workerId,
               type: 'CREDIT',
-              amount: captainRefereeReward,
+              amount: PartnersRefereeReward,
               balance_before: prevBal,
               balance_after: newBal,
-              description: `Captain Sign-up Bonus - Completed ${minWorkerJobs} Jobs (Code: ${workerRefereeRecord.referral_code})`
+              description: `Partners Sign-up Bonus - Completed ${minWorkerJobs} Jobs (Code: ${workerRefereeRecord.referral_code})`
             });
 
             await supabaseAdmin
@@ -590,15 +590,15 @@ export async function processBookingCompletionReferrals(bookingId: string): Prom
             await dispatchNotification({
               userId: workerId,
               type: 'REFERRAL_REWARDED',
-              title: '🎁 Captain Sign-up Bonus Credited!',
-              body: `Congratulations on completing ${minWorkerJobs} jobs! Your ₹${captainRefereeReward} welcome sign-up bonus has been deposited to your Captain wallet.`,
-              data: { referral_id: workerRefereeRecord.id, amount: captainRefereeReward.toString() }
+              title: '🎁 Partners Sign-up Bonus Credited!',
+              body: `Congratulations on completing ${minWorkerJobs} jobs! Your ₹${PartnersRefereeReward} welcome sign-up bonus has been deposited to your Partners wallet.`,
+              data: { referral_id: workerRefereeRecord.id, amount: PartnersRefereeReward.toString() }
             });
           }
 
-          // 2. Credit Referrer Captain Reward if Referrer has >= min_referrer_bookings
-          const isReferrerCaptainEligible = (referrerCaptainCompletedCount || 0) >= minReferrerJobs;
-          if (isReferrerCaptainEligible && !workerRefereeRecord.rewarded_at && captainReferrerReward > 0) {
+          // 2. Credit Referrer Partners Reward if Referrer has >= min_referrer_bookings
+          const isReferrerPartnersEligible = (referrerPartnersCompletedCount || 0) >= minReferrerJobs;
+          if (isReferrerPartnersEligible && !workerRefereeRecord.rewarded_at && PartnersReferrerReward > 0) {
             await createWallet(workerRefereeRecord.referrer_id);
             const { data: refCapWallet } = await supabaseAdmin
               .from('worker_wallets')
@@ -607,7 +607,7 @@ export async function processBookingCompletionReferrals(bookingId: string): Prom
               .maybeSingle();
 
             const prevBal = Number(refCapWallet?.balance || 0);
-            const newBal = prevBal + captainReferrerReward;
+            const newBal = prevBal + PartnersReferrerReward;
 
             await supabaseAdmin
               .from('worker_wallets')
@@ -617,10 +617,10 @@ export async function processBookingCompletionReferrals(bookingId: string): Prom
             await supabaseAdmin.from('wallet_transactions').insert({
               worker_id: workerRefereeRecord.referrer_id,
               type: 'CREDIT',
-              amount: captainReferrerReward,
+              amount: PartnersReferrerReward,
               balance_before: prevBal,
               balance_after: newBal,
-              description: `Captain Recruitment Reward - Referred captain completed ${minWorkerJobs} jobs (Code: ${workerRefereeRecord.referral_code})`
+              description: `Partners Recruitment Reward - Referred Partners completed ${minWorkerJobs} jobs (Code: ${workerRefereeRecord.referral_code})`
             });
 
             await supabaseAdmin
@@ -631,11 +631,11 @@ export async function processBookingCompletionReferrals(bookingId: string): Prom
             await dispatchNotification({
               userId: workerRefereeRecord.referrer_id,
               type: 'REFERRAL_REWARDED',
-              title: '🎉 Captain Referral Reward Deposited!',
-              body: `Your recruited captain has completed ${minWorkerJobs} jobs! Your reward of ₹${captainReferrerReward} has been credited to your Captain wallet.`,
-              data: { referral_id: workerRefereeRecord.id, amount: captainReferrerReward.toString() }
+              title: '🎉 Partners Referral Reward Deposited!',
+              body: `Your recruited Partners has completed ${minWorkerJobs} jobs! Your reward of ₹${PartnersReferrerReward} has been credited to your Partners wallet.`,
+              data: { referral_id: workerRefereeRecord.id, amount: PartnersReferrerReward.toString() }
             });
-          } else if (!isReferrerCaptainEligible && workerRefereeRecord.status !== 'REWARDED') {
+          } else if (!isReferrerPartnersEligible && workerRefereeRecord.status !== 'REWARDED') {
             await supabaseAdmin
               .from('referrals')
               .update({ status: 'QUALIFIED' })
@@ -644,23 +644,23 @@ export async function processBookingCompletionReferrals(bookingId: string): Prom
             await dispatchNotification({
               userId: workerRefereeRecord.referrer_id,
               type: 'REFERRAL_QUALIFIED',
-              title: '⏳ Unlock Your Captain Referral Reward!',
-              body: `Your recruited captain has completed ${minWorkerJobs} jobs! Complete at least ${minReferrerJobs} jobs to unlock your ₹${captainReferrerReward} recruitment bonus.`,
+              title: '⏳ Unlock Your Partners Referral Reward!',
+              body: `Your recruited Partners has completed ${minWorkerJobs} jobs! Complete at least ${minReferrerJobs} jobs to unlock your ₹${PartnersReferrerReward} recruitment bonus.`,
               data: { referral_id: workerRefereeRecord.id }
             });
           }
         }
       }
 
-      // 2B. Check if this worker is a REFERRER CAPTAIN with pending referrals
-      const { data: pendingCaptainReferrals } = await supabaseAdmin
+      // 2B. Check if this worker is a REFERRER Partners with pending referrals
+      const { data: pendingPartnersReferrals } = await supabaseAdmin
         .from('referrals')
         .select('id, referred_user_id, referral_code, reward_amount, status, rewarded_at')
         .eq('referrer_id', workerId)
         .eq('role', 'worker')
         .is('rewarded_at', null);
 
-      if (pendingCaptainReferrals && pendingCaptainReferrals.length > 0) {
+      if (pendingPartnersReferrals && pendingPartnersReferrals.length > 0) {
         const { data: workerSettings } = await supabaseAdmin
           .from('referral_settings')
           .select('referrer_reward, min_bookings_to_qualify, min_referrer_bookings')
@@ -678,7 +678,7 @@ export async function processBookingCompletionReferrals(bookingId: string): Prom
           .eq('status', 'COMPLETED');
 
         if ((currentWorkerCompleted || 0) >= minReferrerJobs) {
-          for (const ref of pendingCaptainReferrals) {
+          for (const ref of pendingPartnersReferrals) {
             const { count: refCapOrders } = await supabaseAdmin
               .from('bookings')
               .select('id', { count: 'exact', head: true })
@@ -708,7 +708,7 @@ export async function processBookingCompletionReferrals(bookingId: string): Prom
                 amount: rewardAmt,
                 balance_before: prevBal,
                 balance_after: newBal,
-                description: `Captain Recruitment Reward - Unlocked by Completing Jobs (Code: ${ref.referral_code})`
+                description: `Partners Recruitment Reward - Unlocked by Completing Jobs (Code: ${ref.referral_code})`
               });
 
               await supabaseAdmin
@@ -719,8 +719,8 @@ export async function processBookingCompletionReferrals(bookingId: string): Prom
               await dispatchNotification({
                 userId: workerId,
                 type: 'REFERRAL_REWARDED',
-                title: '🎉 Captain Referral Reward Unlocked!',
-                body: `You completed your required jobs! Your ₹${rewardAmt} recruitment reward has been deposited into your Captain wallet.`,
+                title: '🎉 Partners Referral Reward Unlocked!',
+                body: `You completed your required jobs! Your ₹${rewardAmt} recruitment reward has been deposited into your Partners wallet.`,
                 data: { referral_id: ref.id, amount: rewardAmt.toString() }
               });
             }

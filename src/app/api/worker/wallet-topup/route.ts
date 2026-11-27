@@ -11,7 +11,7 @@ const TopUpSchema = z.object({
 
 /**
  * POST /api/worker/wallet-topup
- * Creates a Razorpay order for the captain to add funds to their commission wallet.
+ * Creates a Razorpay order for the partner to add funds to their commission wallet.
  */
 export async function POST(request: Request) {
   try {

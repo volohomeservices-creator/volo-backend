@@ -6,7 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase-server';
 import { ensureBucketsExist } from '@/lib/storage-setup';
 import { encryptBankAccount, decryptBankAccount } from '@/lib/settlement-engine';
 import { sendKycSubmissionAdminEmail, sendKycSubmissionWorkerAck } from '@/lib/email-service';
-import { generateCaptainUniqueId } from '@/lib/captain-id';
+import { generatePartnersUniqueId } from '@/lib/partner-id';
 
 export async function GET(request: Request) {
   const cacheHeaders = { 'Cache-Control': 'no-store, max-age=0, must-revalidate' };
@@ -218,20 +218,20 @@ export async function POST(request: Request) {
 
     // 1. Handle Bank & Personal Details Upload if sent
     if (bankDetails) {
-      const { 
-        bank_account_name, 
+      const {
+        bank_account_name,
         account_holder_name,
-        bank_account_number, 
+        bank_account_number,
         confirm_account_number,
-        bank_ifsc, 
+        bank_ifsc,
         ifsc_code,
         bank_name,
         branch,
         account_type,
         upi_id,
-        full_name, 
-        dob, 
-        skills 
+        full_name,
+        dob,
+        skills
       } = bankDetails;
 
       const rawHolder = (account_holder_name || bank_account_name || full_name || '').toString().trim().replace(/\s+/g, ' ');
@@ -241,26 +241,26 @@ export async function POST(request: Request) {
       // If bank account is supplied, enforce strict validation and save to worker_bank_accounts
       if (cleanAccountNo || cleanIfsc) {
         if (!cleanAccountNo || !/^\d{9,18}$/.test(cleanAccountNo)) {
-          return NextResponse.json({ 
-            error: 'Invalid Bank Account Number. Must be between 9 and 18 digits (numbers only).' 
+          return NextResponse.json({
+            error: 'Invalid Bank Account Number. Must be between 9 and 18 digits (numbers only).'
           }, { status: 400 });
         }
 
         if (confirm_account_number && cleanAccountNo !== confirm_account_number.toString().trim()) {
-          return NextResponse.json({ 
-            error: 'Bank account numbers do not match.' 
+          return NextResponse.json({
+            error: 'Bank account numbers do not match.'
           }, { status: 400 });
         }
 
         if (!cleanIfsc || !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
-          return NextResponse.json({ 
-            error: 'Invalid IFSC format. Expected 11 characters starting with 4 letters followed by 0 (e.g. HDFC0001234).' 
+          return NextResponse.json({
+            error: 'Invalid IFSC format. Expected 11 characters starting with 4 letters followed by 0 (e.g. HDFC0001234).'
           }, { status: 400 });
         }
 
         if (rawHolder && (!/^[a-zA-Z\s.\-']+$/.test(rawHolder) || !/[a-zA-Z]/.test(rawHolder))) {
-          return NextResponse.json({ 
-            error: 'Account Holder Name contains invalid characters. Numbers, emojis, and symbols are not allowed.' 
+          return NextResponse.json({
+            error: 'Account Holder Name contains invalid characters. Numbers, emojis, and symbols are not allowed.'
           }, { status: 400 });
         }
 
@@ -388,7 +388,7 @@ export async function POST(request: Request) {
         .select('worker_id_code, service_category_ids')
         .eq('id', workerId)
         .single();
-      
+
       if (!currentWorker?.worker_id_code) {
         // Fetch worker profile skills
         const { data: wp } = await supabaseAdmin
@@ -406,7 +406,7 @@ export async function POST(request: Request) {
           categoryNames = (catRows || []).map((c: any) => c.name);
         }
 
-        const candidateCode = await generateCaptainUniqueId(
+        const candidateCode = await generatePartnersUniqueId(
           supabaseAdmin,
           wp?.skills || [],
           categoryNames
@@ -508,7 +508,7 @@ export async function POST(request: Request) {
         .eq('id', workerId)
         .single();
 
-      const workerDisplayName = rawHolder || full_name || workerUser?.full_name || 'Captain';
+      const workerDisplayName = rawHolder || full_name || workerUser?.full_name || 'Partner';
       const primaryTrade = Array.isArray(skills) && skills[0] ? String(skills[0]).trim() : 'General Trade';
 
       try {
@@ -521,13 +521,13 @@ export async function POST(request: Request) {
           const adminNotifs = admins.map((adm) => ({
             user_id: adm.id,
             type: 'NEW_KYC_SUBMISSION',
-            title: 'New Captain KYC Submitted',
-            body: `Captain ${workerDisplayName} has submitted documents & details for ${primaryTrade} verification.`,
+            title: 'New Partner KYC Submitted',
+            body: `Partner ${workerDisplayName} has submitted documents & details for ${primaryTrade} verification.`,
             data: {
               workerId,
               workerName: workerDisplayName,
               trade: primaryTrade,
-              url: `/admin/captains/view?id=${workerId}`
+              url: `/admin/partners/view?id=${workerId}`
             }
           }));
           await supabaseAdmin.from('notifications').insert(adminNotifs);
@@ -642,18 +642,18 @@ export async function POST(request: Request) {
       .eq('worker_id', workerId);
 
     const uploadedTypes = currentDocs?.map(d => d.document_type) || [];
-    
+
     // Check if all requirements including at least 1 experience certificate are met
-    const hasCertificate = uploadedTypes.some(t => 
-      t === 'EXPERIENCE_CERTIFICATE' || 
-      t === 'EXPERIENCE_CERTIFICATE_1' || 
-      t === 'EXPERIENCE_CERTIFICATE_2' || 
-      t === 'EXPERIENCE_CERTIFICATE_3' || 
+    const hasCertificate = uploadedTypes.some(t =>
+      t === 'EXPERIENCE_CERTIFICATE' ||
+      t === 'EXPERIENCE_CERTIFICATE_1' ||
+      t === 'EXPERIENCE_CERTIFICATE_2' ||
+      t === 'EXPERIENCE_CERTIFICATE_3' ||
       t === 'CERTIFICATE'
     ) || (
-      document_type.startsWith('EXPERIENCE_CERTIFICATE') || 
-      document_type === 'CERTIFICATE'
-    );
+        document_type.startsWith('EXPERIENCE_CERTIFICATE') ||
+        document_type === 'CERTIFICATE'
+      );
 
     const hasAllDocs = requiredTypes.every(type => {
       if (type === 'EXPERIENCE_CERTIFICATE') {

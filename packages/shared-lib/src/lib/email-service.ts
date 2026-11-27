@@ -126,7 +126,7 @@ function wrapHtmlEmail({ title, preheader, bodyHtml, ctaText, ctaUrl }: {
 }
 
 /**
- * 1. Alert sent to Admin when a new Captain submits their KYC application.
+ * 1. Alert sent to Admin when a new Partners submits their KYC application.
  */
 export async function sendKycSubmissionAdminEmail({
   workerId,
@@ -149,14 +149,14 @@ export async function sendKycSubmissionAdminEmail({
     return { success: false, error: 'No admin recipient configured.' };
   }
 
-  const reviewUrl = `${adminBaseUrl || 'https://admin.voloapp.in'}/admin/captains/view?id=${workerId}`;
+  const reviewUrl = `${adminBaseUrl || 'https://admin.voloapp.in'}/admin/partners/view?id=${workerId}`;
 
   const bodyHtml = `
-    <p>A new technician/captain has completed their KYC registration and submitted documents (Aadhaar, PAN, Live Selfie, and Experience Certificates) for approval.</p>
+    <p>A new technician/Partners has completed their KYC registration and submitted documents (Aadhaar, PAN, Live Selfie, and Experience Certificates) for approval.</p>
     
     <div class="info-card">
       <div class="info-row">
-        <span class="info-label">Captain Name:</span>
+        <span class="info-label">Partners Name:</span>
         <span class="info-value">${workerName || 'New Partner'}</span>
       </div>
       <div class="info-row">
@@ -184,12 +184,12 @@ export async function sendKycSubmissionAdminEmail({
 
   return sendEmail({
     to: adminRecipient,
-    subject: `🚨 [KYC Alert] New Captain Verification Submission: ${workerName} (${trade || 'Partner'})`,
+    subject: `🚨 [KYC Alert] New Partners Verification Submission: ${workerName} (${trade || 'Partner'})`,
     html: wrapHtmlEmail({
-      title: 'New Captain KYC Submission',
-      preheader: `Captain ${workerName} (${workerPhone}) has submitted documents for verification.`,
+      title: 'New Partners KYC Submission',
+      preheader: `Partners ${workerName} (${workerPhone}) has submitted documents for verification.`,
       bodyHtml,
-      ctaText: 'Review Captain Profile',
+      ctaText: 'Review Partners Profile',
       ctaUrl: reviewUrl,
     }),
   });
@@ -209,7 +209,7 @@ export async function sendKycSubmissionWorkerAck({
 
   const bodyHtml = `
     <p>Hi <strong>${workerName}</strong>,</p>
-    <p>Thank you for submitting your KYC documents and details to become a verified <strong>VOLO Captain</strong>!</p>
+    <p>Thank you for submitting your KYC documents and details to become a verified <strong>VOLO Partners</strong>!</p>
     <p>Our verification team is currently reviewing your documents (Aadhaar, PAN, live portrait, and experience certificates). Verification is typically completed within <strong>24 business hours</strong>.</p>
     <div class="info-card">
       <p style="margin: 0; color: #3C01A7; font-weight: 700; font-size: 13px;">✨ What happens next?</p>
@@ -230,7 +230,7 @@ export async function sendKycSubmissionWorkerAck({
 }
 
 /**
- * 3. Celebratory approval email sent to the Captain when KYC is approved.
+ * 3. Celebratory approval email sent to the Partners when KYC is approved.
  */
 export async function sendKycApprovedEmail({
   workerEmail,
@@ -250,7 +250,7 @@ export async function sendKycApprovedEmail({
     </div>
 
     <p>Hi <strong>${workerName}</strong>,</p>
-    <p>We are thrilled to welcome you as an official <strong>VOLO Captain</strong>! Your partner account is now fully active with zero restrictions.</p>
+    <p>We are thrilled to welcome you as an official <strong>VOLO Partners</strong>! Your partner account is now fully active with zero restrictions.</p>
 
     <div class="info-card">
       <p style="margin: 0 0 8px 0; font-weight: 800; color: #0F172A;">How to start earning right now:</p>
@@ -267,7 +267,7 @@ export async function sendKycApprovedEmail({
 
   return sendEmail({
     to: workerEmail,
-    subject: `🎉 Congratulations! Your VOLO Captain Account is Approved`,
+    subject: `🎉 Congratulations! Your VOLO Partners Account is Approved`,
     html: wrapHtmlEmail({
       title: 'Welcome to VOLO — You Are Now Approved!',
       preheader: 'Your KYC has been approved. Switch your status to Online to start accepting customer orders.',
@@ -314,7 +314,7 @@ export async function sendKycRejectedEmail({
 
   return sendEmail({
     to: workerEmail,
-    subject: `Action Required: VOLO Captain KYC Verification Update`,
+    subject: `Action Required: VOLO Partners KYC Verification Update`,
     html: wrapHtmlEmail({
       title: 'KYC Document Update Needed',
       preheader: 'Please re-upload your document so our team can approve your partner profile.',

@@ -77,7 +77,7 @@ export async function POST(request: Request) {
     }
 
     if (!booking.worker_id) {
-      return NextResponse.json({ error: 'No captain was assigned to this booking.' }, { status: 400 });
+      return NextResponse.json({ error: 'No partner was assigned to this booking.' }, { status: 400 });
     }
 
     const workerId = booking.worker_id;

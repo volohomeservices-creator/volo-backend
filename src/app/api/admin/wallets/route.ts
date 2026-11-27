@@ -10,7 +10,7 @@ import { dispatchNotification } from '@/lib/notification-dispatcher';
 
 export const dynamic = 'force-dynamic';
 
-// GET /api/admin/wallets - List all captain/worker wallets with user info
+// GET /api/admin/wallets - List all partner/worker wallets with user info
 export async function GET(request: Request) {
   try {
     const session = await requireRole(request, 'admin');
@@ -47,7 +47,7 @@ export async function GET(request: Request) {
     const formatted = (data || []).map((w: any) => ({
       id: w.id,
       worker_id: w.worker_id,
-      full_name: w.workers?.users?.full_name || 'Captain',
+      full_name: w.workers?.users?.full_name || 'Partner',
       phone: w.workers?.users?.phone || 'N/A',
       balance: Number(w.balance || 0),
       minimum_balance: Number(w.minimum_balance || -500),
@@ -63,7 +63,7 @@ export async function GET(request: Request) {
   }
 }
 
-// POST /api/admin/wallets - Adjust captain wallet balance (Credit / Debit)
+// POST /api/admin/wallets - Adjust partner wallet balance (Credit / Debit)
 export async function POST(request: Request) {
   try {
     const session = await requireRole(request, 'admin');
@@ -138,8 +138,8 @@ export async function POST(request: Request) {
         type: type === 'CREDIT' ? 'PAYMENT_SUCCESS' : 'SETTLEMENT_PROCESSED',
         title: type === 'CREDIT' ? '🎁 Wallet Credited' : '⚠️ Wallet Balance Adjusted',
         body: type === 'CREDIT'
-          ? `₹${amount} has been added to your Captain wallet. New balance: ₹${newBal.toFixed(2)}.`
-          : `₹${amount} was adjusted from your Captain wallet. New balance: ₹${newBal.toFixed(2)}.`,
+          ? `₹${amount} has been added to your Partner wallet. New balance: ₹${newBal.toFixed(2)}.`
+          : `₹${amount} was adjusted from your Partner wallet. New balance: ₹${newBal.toFixed(2)}.`,
         data: { amount: amount.toString(), newBalance: newBal.toString() }
       });
     } catch (notifErr) {
@@ -149,7 +149,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       balance: newBal,
-      message: `Successfully ${type === 'CREDIT' ? 'credited' : 'debited'} ₹${amount} to captain wallet.`
+      message: `Successfully ${type === 'CREDIT' ? 'credited' : 'debited'} ₹${amount} to partner wallet.`
     });
   } catch (error: any) {
     console.error('[Admin Wallets POST Error]:', error);

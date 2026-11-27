@@ -43,7 +43,7 @@ export async function calculateCustomerCompletion(userId: string): Promise<Profi
       completed: Boolean(user?.full_name && user.full_name.trim().length >= 2),
       isMandatory: true,
       targetRoute: '/profile',
-      description: 'Provide your name so service captains and invoices address you correctly.',
+      description: 'Provide your name so service Partners and invoices address you correctly.',
     },
     {
       id: 'address',
@@ -84,7 +84,7 @@ export async function calculateCustomerCompletion(userId: string): Promise<Profi
   };
 }
 
-// ─── Authoritative Worker / Captain Profile Completion ────────
+// ─── Authoritative Worker / Partners Profile Completion ────────
 
 export async function calculateWorkerCompletion(userId: string): Promise<ProfileCompletionResult> {
   const [userRes, workerRes, docsRes, profileRes, kycRes, availRes] = await Promise.all([
@@ -130,13 +130,13 @@ export async function calculateWorkerCompletion(userId: string): Promise<Profile
   const hasPhone = Boolean(user?.phone && user.phone.trim().length >= 10);
   const hasCategory = Boolean(
     (worker?.service_category_ids && worker.service_category_ids.length > 0) ||
-      (profile?.skills && profile.skills.length > 0)
+    (profile?.skills && profile.skills.length > 0)
   );
   const hasBankDetails = Boolean(
     worker?.bank_account_number &&
-      worker.bank_account_number.trim().length >= 6 &&
-      worker?.bank_ifsc &&
-      worker.bank_ifsc.trim().length >= 4
+    worker.bank_account_number.trim().length >= 6 &&
+    worker?.bank_ifsc &&
+    worker.bank_ifsc.trim().length >= 4
   );
   const hasAvailability = Boolean(
     avail && (!avail.working_days || avail.working_days.length > 0)
@@ -150,8 +150,8 @@ export async function calculateWorkerCompletion(userId: string): Promise<Profile
     workerDocs.length >= 3 ||
     Boolean(
       (worker?.aadhar_front_url || workerDocs.some((d) => d.document_type === 'AADHAAR_FRONT')) &&
-        (worker?.pan_url || workerDocs.some((d) => d.document_type === 'PAN_CARD')) &&
-        (worker?.selfie_url || workerDocs.some((d) => d.document_type === 'SELFIE_VERIFICATION'))
+      (worker?.pan_url || workerDocs.some((d) => d.document_type === 'PAN_CARD')) &&
+      (worker?.selfie_url || workerDocs.some((d) => d.document_type === 'SELFIE_VERIFICATION'))
     );
 
   const hasKycDocs = hasKycApprovedStatus || hasDocumentFiles;
@@ -264,7 +264,7 @@ export const CUSTOMER_GUIDES: GuideDefinition[] = [
         id: 'my_bookings',
         title: 'Manage Bookings',
         description:
-          'Track upcoming services, view booking history, live captain location, and digital invoices.',
+          'Track upcoming services, view booking history, live Partners location, and digital invoices.',
         targetId: 'nav_bookings_tab',
         position: 'top',
         actionText: 'Next',
@@ -305,7 +305,7 @@ export const CUSTOMER_GUIDES: GuideDefinition[] = [
         id: 'schedule_slot',
         title: '3. Instant or Scheduled',
         description:
-          'Choose Instant for immediate captain dispatch, or pick a convenient future date and time slot.',
+          'Choose Instant for immediate Partners dispatch, or pick a convenient future date and time slot.',
         position: 'center',
       },
       {
@@ -325,8 +325,8 @@ export const CUSTOMER_GUIDES: GuideDefinition[] = [
     category: 'Safety & Tracking',
     steps: [
       {
-        id: 'captain_assignment',
-        title: '1. Captain Assigned',
+        id: 'Partners_assignment',
+        title: '1. Partners Assigned',
         description:
           'A verified nearby professional accepts your request. You will see their name, photo, and rating.',
         position: 'center',
@@ -335,14 +335,14 @@ export const CUSTOMER_GUIDES: GuideDefinition[] = [
         id: 'live_eta',
         title: '2. Live Navigation & ETA',
         description:
-          'Watch your Captain travel toward your doorstep in real time with an estimated arrival time.',
+          'Watch your Partners travel toward your doorstep in real time with an estimated arrival time.',
         position: 'center',
       },
       {
         id: 'otp_verification',
         title: '3. Secure Start OTP',
         description:
-          'Provide the 4-digit security OTP to your Captain only after they arrive at your location.',
+          'Provide the 4-digit security OTP to your Partners only after they arrive at your location.',
         position: 'center',
       },
       {
@@ -360,7 +360,7 @@ export const WORKER_GUIDES: GuideDefinition[] = [
   {
     id: 'worker_welcome_tour',
     role: 'worker',
-    title: 'Captain Dashboard Tour',
+    title: 'Partners Dashboard Tour',
     description: 'Master your professional workspace, duty controls, and job flow.',
     category: 'Getting Started',
     steps: [
@@ -396,7 +396,7 @@ export const WORKER_GUIDES: GuideDefinition[] = [
         title: 'Profile & Verification',
         description:
           'Maintain your skills, documents, and bank details to keep your account active and verified.',
-        targetId: 'captain_profile_anchor',
+        targetId: 'Partners_profile_anchor',
         position: 'top',
         actionText: 'Ready',
       },

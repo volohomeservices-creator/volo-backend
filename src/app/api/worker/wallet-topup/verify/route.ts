@@ -13,7 +13,7 @@ const VerifySchema = z.object({
 
 /**
  * POST /api/worker/wallet-topup/verify
- * Verifies Razorpay payment signature and credits the captain's wallet.
+ * Verifies Razorpay payment signature and credits the partner's wallet.
  */
 export async function POST(request: Request) {
   try {
