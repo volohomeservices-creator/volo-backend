@@ -12,14 +12,13 @@ export interface SessionPayload {
 
 const getSecretKey = (): Uint8Array => {
   const secret = process.env.SESSION_SECRET;
+  const isProd = process.env.NODE_ENV === 'production';
 
-  if (!secret) {
-    console.warn('[Session Security] Warning: SESSION_SECRET is missing from environment variables. Using fallback secret.');
-    return new TextEncoder().encode('dev_session_secret_fallback_must_be_32_chars_long');
-  }
-
-  if (secret.length < 32 || secret.includes('placeholder')) {
-    console.warn('[Session Security] Warning: SESSION_SECRET must be at least 32 characters long and not contain placeholders. Using fallback secret.');
+  if (!secret || secret.trim().length < 32 || secret.includes('placeholder')) {
+    if (isProd) {
+      throw new Error('[Session Security] CRITICAL: SESSION_SECRET must be set and at least 32 characters in production.');
+    }
+    console.warn('[Session Security] Warning: SESSION_SECRET is missing or invalid. Using development fallback secret.');
     return new TextEncoder().encode('dev_session_secret_fallback_must_be_32_chars_long');
   }
 

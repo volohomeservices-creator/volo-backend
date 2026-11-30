@@ -240,7 +240,7 @@ export async function GET(
 
       let query = supabaseAdmin
         .from('workers')
-        .select('id, status, kyc_status, rating, total_jobs, created_at, location_updated_at, worker_id_code, service_category_ids, users!inner(full_name, phone), worker_wallets(balance), worker_profiles(skills)', { count: 'exact' });
+        .select('id, status, kyc_status, rating, total_jobs, created_at, location_updated_at, worker_id_code, service_category_ids, users!inner(full_name, phone, is_active), worker_wallets(balance), worker_profiles(skills)', { count: 'exact' });
 
       if (search) {
         if (search.toUpperCase().startsWith('VT')) {
@@ -249,7 +249,9 @@ export async function GET(
           query = query.or(`full_name.ilike.%${search}%,phone.ilike.%${search}%`, { foreignTable: 'users' });
         }
       }
-      if (status) {
+      if (status === 'SUSPENDED') {
+        query = query.eq('users.is_active', false);
+      } else if (status) {
         query = query.eq('status', status);
       }
       if (kycStatus) {
@@ -324,6 +326,7 @@ export async function GET(
             id: w.id,
             full_name: w.users?.full_name,
             phone: w.users?.phone,
+            is_active: w.users?.is_active ?? true,
             status: w.status,
             kyc_status: w.kyc_status,
             portal_kyc_status: portalKycById.get(w.id) || null,
@@ -2271,12 +2274,19 @@ export async function POST(
 
       const { data: updatedUser, error } = await supabaseAdmin
         .from('users')
-        .update({ is_active: isActive })
+        .update({ is_active: isActive, is_suspended: !isActive })
         .eq('id', workerId)
         .select('*')
         .single();
 
       if (error) throw error;
+
+      if (!isActive) {
+        await supabaseAdmin
+          .from('workers')
+          .update({ status: 'OFFLINE', updated_at: new Date().toISOString() })
+          .eq('id', workerId);
+      }
 
       // Write Audit Log
       await logAuditAction({
