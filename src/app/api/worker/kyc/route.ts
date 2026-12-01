@@ -379,7 +379,9 @@ export async function POST(request: Request) {
         bank_ifsc: cleanIfsc || bank_ifsc
       };
       if (dob) {
-        updateData.dob = dob;
+        const rawDob = String(dob).trim();
+        const dmyMatch = rawDob.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+        updateData.dob = dmyMatch ? `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}` : rawDob;
       }
 
       // Generate worker_id_code if not already set (format: VT{Trade}{1001})
