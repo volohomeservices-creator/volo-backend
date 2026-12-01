@@ -40,7 +40,13 @@ export async function sendPushNotification({ userId, title, body, data }: PushNo
 
     const tokens = devices.map(d => d.device_token);
 
-    // 2. Prepare high-priority screen-pop message
+    const notifType = String(data?.type || '').toUpperCase();
+    const isUrgentJobAlert = ['BOOKING_REQUEST', 'JOB_OFFER', 'MANUAL_ASSIGNMENT', 'URGENT_JOB'].some((k) =>
+      notifType.includes(k)
+    );
+    const channelId = isUrgentJobAlert ? 'volo_urgent_alerts' : 'volo_general_notifications';
+
+    // 2. Prepare push message (ringing channel for Partner job offers, normal channel for others)
     const message: MulticastMessage = {
       notification: {
         title,
@@ -51,8 +57,8 @@ export async function sendPushNotification({ userId, title, body, data }: PushNo
       android: {
         priority: 'high',
         notification: {
-          channelId: 'volo_urgent_alerts',
-          priority: 'max',
+          channelId,
+          priority: isUrgentJobAlert ? 'max' : 'high',
           defaultSound: true,
           defaultVibrateTimings: true,
           visibility: 'public',

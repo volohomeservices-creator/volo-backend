@@ -136,7 +136,7 @@ export async function calculateWorkerCompletion(userId: string): Promise<Profile
     worker?.bank_account_number &&
     worker.bank_account_number.trim().length >= 6 &&
     worker?.bank_ifsc &&
-    worker.bank_ifsc.trim().length >= 4
+    /^[A-Z]{4}0[A-Z0-9]{6}$/.test(worker.bank_ifsc.trim().toUpperCase())
   );
   const hasAvailability = Boolean(
     avail && (!avail.working_days || avail.working_days.length > 0)
