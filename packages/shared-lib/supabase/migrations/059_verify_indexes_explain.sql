@@ -8,10 +8,10 @@
 -- THESE ARE INTENDED FOR FORENSIC PROFILING.
 -- ========================================================================================
 
--- 1. Verify Spatial Join Performance (Worker Discovery via B-Tree Bounding Box + Haversine)
+-- 1. Verify Spatial Join Performance (Partners Discovery via B-Tree Bounding Box + Haversine)
 EXPLAIN ANALYZE
 SELECT
-    w.id AS worker_id,
+    w.id AS Partners_id,
     u.full_name,
     w.rating,
     wll.latitude,
@@ -25,10 +25,10 @@ SELECT
         )
       )
     ) AS distance_km
-FROM workers w
+FROM Partnerss w
 JOIN users u ON u.id = w.id
-JOIN worker_profiles wp ON w.id = wp.worker_id
-JOIN worker_live_locations wll ON w.id = wll.worker_id
+JOIN Partners_profiles wp ON w.id = wp.Partners_id
+JOIN Partners_live_locations wll ON w.id = wll.Partners_id
 WHERE w.status = 'ONLINE'
   AND w.kyc_status = 'APPROVED'
   -- 10km Bounding Box Filter (1 degree ~ 111km -> 0.09 degrees ~ 10km)
@@ -42,13 +42,13 @@ EXPLAIN ANALYZE
 SELECT 
     COUNT(id) as todays_bookings,
     SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) as completed_bookings,
-    SUM(CASE WHEN status IN ('WORKER_ASSIGNED', 'WORKER_ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS') THEN 1 ELSE 0 END) as active_bookings,
+    SUM(CASE WHEN status IN ('Partners_ASSIGNED', 'Partners_ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS') THEN 1 ELSE 0 END) as active_bookings,
     SUM(CASE WHEN status = 'COMPLETED' THEN estimated_earnings ELSE 0 END) as total_earnings
 FROM bookings
 WHERE scheduled_at >= current_date
   AND scheduled_at < current_date + interval '1 day';
 
--- 3. Verify Worker Booking History (Pagination Query)
+-- 3. Verify Partners Booking History (Pagination Query)
 EXPLAIN ANALYZE
 SELECT 
     b.id,
@@ -58,6 +58,6 @@ SELECT
     b.estimated_earnings
 FROM bookings b
 JOIN service_items si ON b.service_item_id = si.id
-WHERE b.worker_id = '00000000-0000-0000-0000-000000000000' -- Replace with real UUID
+WHERE b.Partners_id = '00000000-0000-0000-0000-000000000000' -- Replace with real UUID
 ORDER BY b.scheduled_at DESC, b.id DESC
 LIMIT 10;

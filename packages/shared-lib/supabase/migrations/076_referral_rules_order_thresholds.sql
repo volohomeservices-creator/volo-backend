@@ -1,7 +1,7 @@
 -- 076_referral_rules_order_thresholds.sql
 -- Add min_referrer_bookings to referral_settings
 -- Allows admin to configure:
--- 1. Minimum completed orders required by the referrer (customer & worker)
+-- 1. Minimum completed orders required by the referrer (customer & Partners)
 -- 2. Minimum completed orders required by the referee before bonuses are deposited
 
 ALTER TABLE referral_settings 
@@ -12,7 +12,7 @@ UPDATE referral_settings
 SET min_referrer_bookings = 1, min_bookings_to_qualify = 1 
 WHERE role = 'customer';
 
--- Set default for worker: 1 order for referrer, min_bookings_to_qualify for referee
+-- Set default for Partners: 1 order for referrer, min_bookings_to_qualify for referee
 UPDATE referral_settings 
 SET min_referrer_bookings = 1 
-WHERE role = 'worker' AND (min_referrer_bookings IS NULL OR min_referrer_bookings = 0);
+WHERE role = 'Partners' AND (min_referrer_bookings IS NULL OR min_referrer_bookings = 0);

@@ -4,7 +4,7 @@
 CREATE TABLE IF NOT EXISTS manual_assignment_history (
     id          UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     booking_id  UUID NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
-    worker_id   UUID NOT NULL REFERENCES workers(id) ON DELETE CASCADE,
+    Partners_id   UUID NOT NULL REFERENCES Partnerss(id) ON DELETE CASCADE,
     assigned_by UUID NOT NULL REFERENCES users(id),
     status      TEXT NOT NULL CHECK (status IN ('ASSIGNED', 'ACCEPTED', 'REJECTED', 'EXPIRED', 'REASSIGNED')),
     notes       TEXT,
@@ -68,7 +68,7 @@ END $$;
 -- 6. Modify auto_accept_booking() to support both PENDING_ASSIGNMENT and MANUAL_ASSIGNMENT_REQUIRED (Update 1)
 CREATE OR REPLACE FUNCTION auto_accept_booking(
   p_booking_id UUID,
-  p_worker_id  UUID
+  p_Partners_id  UUID
 ) RETURNS BOOLEAN LANGUAGE plpgsql AS $$
 DECLARE
   v_status booking_status;
@@ -79,23 +79,23 @@ BEGIN
   WHERE id = p_booking_id
   FOR UPDATE;
 
-  -- Already assigned by another worker or in an unsupported state
+  -- Already assigned by another Partners or in an unsupported state
   IF v_status NOT IN ('PENDING_ASSIGNMENT', 'MANUAL_ASSIGNMENT_REQUIRED') THEN
     RETURN FALSE;
   END IF;
 
-  -- Assign this worker
+  -- Assign this Partners
   UPDATE bookings SET
-    worker_id  = p_worker_id,
-    status     = 'WORKER_ACCEPTED',
+    Partners_id  = p_Partners_id,
+    status     = 'Partners_ACCEPTED',
     updated_at = NOW()
   WHERE id = p_booking_id;
 
-  -- Mark worker as ON_JOB
-  UPDATE workers SET
+  -- Mark Partners as ON_JOB
+  UPDATE Partnerss SET
     status     = 'ON_JOB',
     updated_at = NOW()
-  WHERE id = p_worker_id;
+  WHERE id = p_Partners_id;
 
   RETURN TRUE;
 END;
@@ -108,7 +108,7 @@ DECLARE
   v_rec RECORD;
 BEGIN
   FOR v_rec IN 
-    SELECT id, booking_id, worker_id, assigned_by
+    SELECT id, booking_id, Partners_id, assigned_by
     FROM manual_assignment_history
     WHERE status = 'ASSIGNED'
     AND expires_at < NOW()
@@ -126,14 +126,14 @@ BEGIN
       'MANUAL_ASSIGNMENT_EXPIRED',
       'booking',
       v_rec.booking_id,
-      jsonb_build_object('offer_id', v_rec.id, 'worker_id', v_rec.worker_id),
+      jsonb_build_object('offer_id', v_rec.id, 'Partners_id', v_rec.Partners_id),
       NOW()
     );
 
-    -- 3. Create Notification for Worker
+    -- 3. Create Notification for Partners
     INSERT INTO notifications (user_id, type, title, body, data, created_at)
     VALUES (
-      v_rec.worker_id,
+      v_rec.Partners_id,
       'MANUAL_ASSIGNMENT_EXPIRED',
       'Direct Job Offer Expired',
       'The direct job offer from the admin has expired.',
@@ -147,7 +147,7 @@ BEGIN
       v_rec.assigned_by,
       'MANUAL_ASSIGNMENT_EXPIRED',
       'Manual Offer Expired',
-      'Your manual assignment offer to the worker has expired without response.',
+      'Your manual assignment offer to the Partners has expired without response.',
       jsonb_build_object('booking_id', v_rec.booking_id, 'offer_id', v_rec.id),
       NOW()
     );

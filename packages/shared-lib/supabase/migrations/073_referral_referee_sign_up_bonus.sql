@@ -9,6 +9,6 @@ ADD COLUMN IF NOT EXISTS referee_rewarded_at TIMESTAMPTZ;
 
 -- Backfill referee_reward_amount from referral_settings for existing referrals
 UPDATE referrals r
-SET referee_reward_amount = COALESCE(s.referee_reward, CASE WHEN r.role = 'worker' THEN 100 ELSE 50 END)
+SET referee_reward_amount = COALESCE(s.referee_reward, CASE WHEN r.role = 'Partners' THEN 100 ELSE 50 END)
 FROM referral_settings s
 WHERE s.role = r.role AND (r.referee_reward_amount IS NULL OR r.referee_reward_amount = 0);

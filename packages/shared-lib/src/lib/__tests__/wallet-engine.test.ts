@@ -53,21 +53,21 @@ describe('wallet-engine', () => {
   describe('createWallet', () => {
     it('returns true if wallet already exists', async () => {
       mockQueries.single.mockResolvedValueOnce({ data: { id: 'wallet-123' }, error: null });
-      const result = await createWallet('worker-123');
+      const result = await createWallet('Partners-123');
       expect(result).toBe(true);
     });
 
     it('creates wallet and returns true if it does not exist', async () => {
       mockQueries.single.mockResolvedValueOnce({ data: null, error: null });
       mockQueries.resolvedValue = { data: null, error: null };
-      const result = await createWallet('worker-123');
+      const result = await createWallet('Partners-123');
       expect(result).toBe(true);
     });
 
     it('returns false if insert fails', async () => {
       mockQueries.single.mockResolvedValueOnce({ data: null, error: null });
       mockQueries.resolvedValue = { data: null, error: { message: 'Insert failed' } };
-      const result = await createWallet('worker-123');
+      const result = await createWallet('Partners-123');
       expect(result).toBe(false);
     });
   });
@@ -75,13 +75,13 @@ describe('wallet-engine', () => {
   describe('getBalance', () => {
     it('returns wallet balance if found', async () => {
       mockQueries.single.mockResolvedValueOnce({ data: { balance: 250 }, error: null });
-      const result = await getBalance('worker-123');
+      const result = await getBalance('Partners-123');
       expect(result).toBe(250);
     });
 
     it('returns 0 if query fails', async () => {
       mockQueries.single.mockResolvedValueOnce({ data: null, error: { message: 'Not found' } });
-      const result = await getBalance('worker-123');
+      const result = await getBalance('Partners-123');
       expect(result).toBe(0);
     });
   });
@@ -89,13 +89,13 @@ describe('wallet-engine', () => {
   describe('validateWallet', () => {
     it('returns true if balance is above minimum balance', async () => {
       mockQueries.single.mockResolvedValueOnce({ data: { balance: -100, minimum_balance: -500 }, error: null });
-      const result = await validateWallet('worker-123');
+      const result = await validateWallet('Partners-123');
       expect(result).toBe(true);
     });
 
     it('returns false if balance is below minimum balance', async () => {
       mockQueries.single.mockResolvedValueOnce({ data: { balance: -600, minimum_balance: -500 }, error: null });
-      const result = await validateWallet('worker-123');
+      const result = await validateWallet('Partners-123');
       expect(result).toBe(false);
     });
   });
@@ -103,13 +103,13 @@ describe('wallet-engine', () => {
   describe('deductCommission', () => {
     it('calls rpc to deduct commission successfully', async () => {
       client.rpc.mockResolvedValueOnce({ data: { success: true }, error: null });
-      const result = await deductCommission('worker-123', 'booking-123', 15);
+      const result = await deductCommission('Partners-123', 'booking-123', 15);
       expect(result.success).toBe(true);
     });
 
     it('returns failure message if rpc fails', async () => {
       client.rpc.mockResolvedValueOnce({ data: null, error: { message: 'RPC Error' } });
-      const result = await deductCommission('worker-123', 'booking-123', 15);
+      const result = await deductCommission('Partners-123', 'booking-123', 15);
       expect(result.success).toBe(false);
       expect(result.error).toBe('RPC Error');
     });

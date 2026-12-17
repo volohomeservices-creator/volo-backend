@@ -1,9 +1,9 @@
-CREATE TYPE worker_status AS ENUM ('ONLINE','OFFLINE','ON_JOB','SUSPENDED');
+CREATE TYPE Partners_status AS ENUM ('ONLINE','OFFLINE','ON_JOB','SUSPENDED');
 CREATE TYPE kyc_status    AS ENUM ('PENDING','APPROVED','REJECTED');
 
-CREATE TABLE workers (
+CREATE TABLE Partnerss (
   id                        UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-  status                    worker_status NOT NULL DEFAULT 'OFFLINE',
+  status                    Partners_status NOT NULL DEFAULT 'OFFLINE',
   kyc_status                kyc_status NOT NULL DEFAULT 'PENDING',
 
   current_lat               DOUBLE PRECISION,
@@ -29,5 +29,5 @@ CREATE TABLE workers (
   updated_at                TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE INDEX idx_workers_location ON workers (current_lat, current_lng)
+CREATE INDEX idx_Partnerss_location ON Partnerss (current_lat, current_lng)
   WHERE status = 'ONLINE';

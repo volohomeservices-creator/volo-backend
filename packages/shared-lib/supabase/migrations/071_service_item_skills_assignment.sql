@@ -1,4 +1,4 @@
--- Migration 071: Add skill_tag to service_items and update find_nearby_eligible_workers with skill matching
+-- Migration 071: Add skill_tag to service_items and update find_nearby_eligible_Partnerss with skill matching
 
 -- 1. Add skill_tag column to service_items
 ALTER TABLE service_items
@@ -29,34 +29,34 @@ UPDATE service_items
 SET skill_tag = 'AC Filter Service'
 WHERE LOWER(name) LIKE '%ac%' OR LOWER(name) LIKE '%filter%';
 
--- 3. Update existing worker skills with realistic test subskills
-UPDATE worker_profiles wp
+-- 3. Update existing Partners skills with realistic test subskills
+UPDATE Partners_profiles wp
 SET skills = ARRAY['Electrician', 'Fan Repair & Fitting', 'Switchboard & Sockets']
 FROM users u
-WHERE u.id = wp.worker_id AND LOWER(u.full_name) LIKE '%praneeth%' AND NOT LOWER(u.full_name) LIKE '%sai%';
+WHERE u.id = wp.Partners_id AND LOWER(u.full_name) LIKE '%praneeth%' AND NOT LOWER(u.full_name) LIKE '%sai%';
 
-UPDATE worker_profiles wp
+UPDATE Partners_profiles wp
 SET skills = ARRAY['Electrican', 'House Wiring', 'MCB & Fuse Box']
 FROM users u
-WHERE u.id = wp.worker_id AND LOWER(u.full_name) LIKE '%yash%';
+WHERE u.id = wp.Partners_id AND LOWER(u.full_name) LIKE '%yash%';
 
-UPDATE worker_profiles wp
+UPDATE Partners_profiles wp
 SET skills = ARRAY['electrician', 'Inverter Setup']
 FROM users u
-WHERE u.id = wp.worker_id AND LOWER(u.full_name) LIKE '%joshna%';
+WHERE u.id = wp.Partners_id AND LOWER(u.full_name) LIKE '%joshna%';
 
-UPDATE worker_profiles wp
+UPDATE Partners_profiles wp
 SET skills = ARRAY['Electrician', 'Fan Repair & Fitting', 'House Wiring']
 FROM users u
-WHERE u.id = wp.worker_id AND LOWER(u.full_name) LIKE '%sai praneeth%';
+WHERE u.id = wp.Partners_id AND LOWER(u.full_name) LIKE '%sai praneeth%';
 
-UPDATE worker_profiles wp
+UPDATE Partners_profiles wp
 SET skills = ARRAY['House cleaning', 'Bathroom Cleaning', 'Kitchen Cleaning']
 FROM users u
-WHERE u.id = wp.worker_id AND LOWER(u.full_name) LIKE '%vijay%';
+WHERE u.id = wp.Partners_id AND LOWER(u.full_name) LIKE '%vijay%';
 
--- 4. Drop the previous 6-parameter find_nearby_eligible_workers to avoid PostgREST overloading conflicts
-DROP FUNCTION IF EXISTS public.find_nearby_eligible_workers(
+-- 4. Drop the previous 6-parameter find_nearby_eligible_Partnerss to avoid PostgREST overloading conflicts
+DROP FUNCTION IF EXISTS public.find_nearby_eligible_Partnerss(
   DOUBLE PRECISION,
   DOUBLE PRECISION,
   DOUBLE PRECISION,
@@ -65,8 +65,8 @@ DROP FUNCTION IF EXISTS public.find_nearby_eligible_workers(
   TEXT
 );
 
--- 5. Recreate find_nearby_eligible_workers with p_skill_tag support
-CREATE OR REPLACE FUNCTION public.find_nearby_eligible_workers(
+-- 5. Recreate find_nearby_eligible_Partnerss with p_skill_tag support
+CREATE OR REPLACE FUNCTION public.find_nearby_eligible_Partnerss(
   p_lat               DOUBLE PRECISION,
   p_lng               DOUBLE PRECISION,
   p_radius_km         DOUBLE PRECISION DEFAULT 10,
@@ -76,11 +76,11 @@ CREATE OR REPLACE FUNCTION public.find_nearby_eligible_workers(
   p_skill_tag         TEXT DEFAULT NULL
 )
 RETURNS TABLE (
-  worker_id   UUID,
+  Partners_id   UUID,
   distance_km DOUBLE PRECISION
 ) LANGUAGE sql STABLE AS $$
   SELECT
-    w.id AS worker_id,
+    w.id AS Partners_id,
     (
       6371 * acos(
         LEAST(1.0,
@@ -90,10 +90,10 @@ RETURNS TABLE (
         )
       )
     ) AS distance_km
-  FROM workers w
+  FROM Partnerss w
   JOIN users u ON u.id = w.id
-  LEFT JOIN worker_live_locations loc ON loc.worker_id = w.id
-  LEFT JOIN worker_profiles wp ON wp.worker_id = w.id
+  LEFT JOIN Partners_live_locations loc ON loc.Partners_id = w.id
+  LEFT JOIN Partners_profiles wp ON wp.Partners_id = w.id
   WHERE
     w.status = 'ONLINE'
     AND w.kyc_status = 'APPROVED'
@@ -105,7 +105,7 @@ RETURNS TABLE (
       p_service_category_id IS NULL
       OR w.service_category_ids @> ARRAY[p_service_category_id]
     )
-    -- Skill matching: If p_skill_tag is specified, worker must have this skill in worker_profiles.skills
+    -- Skill matching: If p_skill_tag is specified, Partners must have this skill in Partners_profiles.skills
     AND (
       p_skill_tag IS NULL
       OR TRIM(p_skill_tag) = ''
@@ -116,13 +116,13 @@ RETURNS TABLE (
         )
       )
     )
-    -- Exclude workers who already rejected this booking
+    -- Exclude Partnerss who already rejected this booking
     AND (
       p_booking_id IS NULL
       OR NOT EXISTS (
-        SELECT 1 FROM worker_job_rejections r
+        SELECT 1 FROM Partners_job_rejections r
         WHERE r.booking_id = p_booking_id
-        AND r.worker_id = w.id
+        AND r.Partners_id = w.id
       )
     )
     -- Distance limit

@@ -30,7 +30,7 @@ describe('Razorpay Route Payout Provider', () => {
   });
 
   it('creates Route contact in mock/test mode without requiring RAZORPAYX_ACCOUNT_NUMBER', async () => {
-    const contactId = await provider.createContact('worker-uuid-1', 'Ramesh Kumar', 'ramesh@example.com', '9876543210');
+    const contactId = await provider.createContact('Partners-uuid-1', 'Ramesh Kumar', 'ramesh@example.com', '9876543210');
     expect(contactId).toBeDefined();
     expect(typeof contactId).toBe('string');
   });

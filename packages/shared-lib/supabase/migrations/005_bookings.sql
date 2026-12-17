@@ -2,9 +2,9 @@ CREATE TYPE booking_type   AS ENUM ('INSTANT','SCHEDULED');
 CREATE TYPE payment_mode   AS ENUM ('ONLINE','COD');
 CREATE TYPE booking_status AS ENUM (
   'PENDING_ASSIGNMENT',
-  'WORKER_ASSIGNED',
-  'WORKER_ACCEPTED',
-  'WORKER_REJECTED',
+  'Partners_ASSIGNED',
+  'Partners_ACCEPTED',
+  'Partners_REJECTED',
   'IN_PROGRESS',
   'COMPLETED',
   'CANCELLED'
@@ -13,7 +13,7 @@ CREATE TYPE booking_status AS ENUM (
 CREATE TABLE bookings (
   id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   customer_id     UUID NOT NULL REFERENCES users(id),
-  worker_id       UUID REFERENCES workers(id),
+  Partners_id       UUID REFERENCES Partnerss(id),
   service_item_id UUID NOT NULL REFERENCES service_items(id),
 
   booking_type    booking_type NOT NULL,
@@ -37,5 +37,5 @@ CREATE TABLE bookings (
 );
 
 CREATE INDEX idx_bookings_customer ON bookings(customer_id);
-CREATE INDEX idx_bookings_worker   ON bookings(worker_id);
+CREATE INDEX idx_bookings_Partners   ON bookings(Partners_id);
 CREATE INDEX idx_bookings_status   ON bookings(status);

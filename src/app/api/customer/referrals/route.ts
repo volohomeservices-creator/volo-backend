@@ -4,7 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase-server';
 
 // Helper: generate a short unique referral code
 function generateCode(name: string, role: string): string {
-  const prefix = role === 'worker' ? 'VOLOWK' : 'VOLO';
+  const prefix = role === 'Partners' ? 'VOLOWK' : 'VOLO';
   const namePart = name.replace(/\s+/g, '').substring(0, 4).toUpperCase();
   const rand = Math.floor(1000 + Math.random() * 9000);
   return `${prefix}-${namePart}-${rand}`;

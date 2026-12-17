@@ -1,5 +1,5 @@
--- Migration 048: Remove wallet balance restrictions from worker dispatch matching
-CREATE OR REPLACE FUNCTION find_nearby_eligible_workers(
+-- Migration 048: Remove wallet balance restrictions from Partners dispatch matching
+CREATE OR REPLACE FUNCTION find_nearby_eligible_Partnerss(
   p_lat               DOUBLE PRECISION,
   p_lng               DOUBLE PRECISION,
   p_radius_km         DOUBLE PRECISION DEFAULT 10,
@@ -8,11 +8,11 @@ CREATE OR REPLACE FUNCTION find_nearby_eligible_workers(
   p_payment_mode      TEXT DEFAULT 'ONLINE'
 )
 RETURNS TABLE (
-  worker_id   UUID,
+  Partners_id   UUID,
   distance_km DOUBLE PRECISION
 ) LANGUAGE sql STABLE AS $$
   SELECT
-    w.id AS worker_id,
+    w.id AS Partners_id,
     (
       6371 * acos(
         LEAST(1.0,
@@ -22,9 +22,9 @@ RETURNS TABLE (
         )
       )
     ) AS distance_km
-  FROM workers w
+  FROM Partnerss w
   JOIN users u ON u.id = w.id
-  LEFT JOIN worker_live_locations loc ON loc.worker_id = w.id
+  LEFT JOIN Partners_live_locations loc ON loc.Partners_id = w.id
   WHERE
     w.status = 'ONLINE'
     AND w.kyc_status = 'APPROVED'
@@ -36,13 +36,13 @@ RETURNS TABLE (
       p_service_category_id IS NULL
       OR w.service_category_ids @> ARRAY[p_service_category_id]
     )
-    -- Exclude workers who already rejected this booking
+    -- Exclude Partnerss who already rejected this booking
     AND (
       p_booking_id IS NULL
       OR NOT EXISTS (
-        SELECT 1 FROM worker_job_rejections r
+        SELECT 1 FROM Partners_job_rejections r
         WHERE r.booking_id = p_booking_id
-        AND r.worker_id = w.id
+        AND r.Partners_id = w.id
       )
     )
     -- Distance limit

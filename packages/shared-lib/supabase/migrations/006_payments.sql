@@ -10,7 +10,7 @@ CREATE TABLE payments (
 
   amount              NUMERIC(10,2) NOT NULL,
   admin_commission    NUMERIC(10,2),
-  worker_share        NUMERIC(10,2),
+  Partners_share        NUMERIC(10,2),
 
   razorpay_order_id   TEXT,
   razorpay_payment_id TEXT,

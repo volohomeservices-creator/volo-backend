@@ -44,7 +44,7 @@ export async function sendPushNotification({ userId, title, body, data }: PushNo
     const isUrgentJobAlert = ['BOOKING_REQUEST', 'JOB_OFFER', 'MANUAL_ASSIGNMENT', 'URGENT_JOB'].some((k) =>
       notifType.includes(k)
     );
-    const channelId = isUrgentJobAlert ? 'volo_urgent_alerts' : 'volo_general_notifications';
+    const channelId = isUrgentJobAlert ? 'volo_urgent_alarm_v2' : 'volo_general_notifications';
 
     // 2. Prepare push message (ringing channel for Partner job offers, normal channel for others)
     const message: MulticastMessage = {
@@ -149,6 +149,12 @@ export async function sendBulkNotifications({ userIds, title, body, data }: Bulk
 
     const tokens = devices.map(d => d.device_token);
 
+    const notifType = String(data?.type || '').toUpperCase();
+    const isUrgentJobAlert = ['BOOKING_REQUEST', 'JOB_OFFER', 'MANUAL_ASSIGNMENT', 'URGENT_JOB'].some((k) =>
+      notifType.includes(k)
+    );
+    const channelId = isUrgentJobAlert ? 'volo_urgent_alarm_v2' : 'volo_general_notifications';
+
     const message: MulticastMessage = {
       notification: { title, body },
       data: data || {},
@@ -156,8 +162,8 @@ export async function sendBulkNotifications({ userIds, title, body, data }: Bulk
       android: {
         priority: 'high',
         notification: {
-          channelId: 'volo_urgent_alerts',
-          priority: 'max',
+          channelId,
+          priority: isUrgentJobAlert ? 'max' : 'high',
           defaultSound: true,
           defaultVibrateTimings: true,
           visibility: 'public',

@@ -7,7 +7,7 @@ import { startAssignment } from '@/lib/assignment-engine';
 export async function POST(request: Request) {
   try {
     let authorized = false;
-    
+
     // 1. Attempt admin check first
     try {
       const session = await requireRole(request, 'admin');
@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     if (!authorized) {
       const secretHeader = request.headers.get('x-internal-secret');
       const expectedSecret = process.env.INTERNAL_SECRET || process.env.CRON_SECRET;
-      
+
       if (secretHeader && expectedSecret && secretHeader === expectedSecret) {
         authorized = true;
       }
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       queueId: result,
-      status: result === 'NO_WORKERS' ? 'MANUAL_REQUIRED' : 'BROADCASTING'
+      status: result === 'NO_PartnersS' ? 'MANUAL_REQUIRED' : 'BROADCASTING'
     });
   } catch (error: any) {
     console.error('Error in /api/assignment/start:', error);

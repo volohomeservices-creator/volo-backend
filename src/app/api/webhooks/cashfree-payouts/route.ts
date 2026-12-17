@@ -156,7 +156,7 @@ export async function POST(request: Request) {
       }
 
       await dispatchNotification({
-        userId: payout.worker_id,
+        userId: payout.Partners_id,
         type: 'PAYOUT_INITIATED' as any,
         title: 'Settlement Deposited',
         body: `Your settlement of ₹${Number(payout.amount).toFixed(2)} has been successfully deposited into your bank account.`,

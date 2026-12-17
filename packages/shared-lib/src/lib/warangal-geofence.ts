@@ -11,14 +11,14 @@ export const WARANGAL_CENTER = {
 };
 
 // Operational radius in kilometers covering Greater Warangal Tri-Cities & suburban mandals
-export const WARANGAL_SERVICE_RADIUS_KM = 30;
+export const WARANGAL_SERVICE_RADIUS_KM = 50;
 
-// Safety envelope covering Warangal Urban & Rural mandals
+// Safety envelope covering Warangal Urban & Rural mandals (~50 km boundary)
 export const WARANGAL_BOUNDS = {
-  minLat: 17.8000,
-  maxLat: 18.2500,
-  minLng: 79.3500,
-  maxLng: 79.8000
+  minLat: 17.5500,
+  maxLat: 18.4300,
+  minLng: 79.1200,
+  maxLng: 80.0700
 };
 
 export function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {

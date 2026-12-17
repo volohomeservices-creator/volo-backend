@@ -1,4 +1,4 @@
--- Migration 070: Add configurable skills array to service_categories for KYC worker skill checklist
+-- Migration 070: Add configurable skills array to service_categories for KYC Partners skill checklist
 
 ALTER TABLE service_categories
 ADD COLUMN IF NOT EXISTS skills TEXT[] DEFAULT '{}';

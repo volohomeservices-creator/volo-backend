@@ -3,7 +3,7 @@
 -- 1. Payouts
 CREATE TABLE IF NOT EXISTS payouts (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    worker_id UUID NOT NULL REFERENCES workers(id) ON DELETE CASCADE,
+    Partners_id UUID NOT NULL REFERENCES Partnerss(id) ON DELETE CASCADE,
     settlement_batch_id UUID REFERENCES settlement_batches(id) ON DELETE SET NULL,
     settlement_ledger_id UUID REFERENCES settlement_ledger(id) ON DELETE SET NULL,
     amount NUMERIC(12,2) NOT NULL,
@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS payouts (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_payouts_worker_id ON payouts(worker_id);
+CREATE INDEX IF NOT EXISTS idx_payouts_Partners_id ON payouts(Partners_id);
 CREATE INDEX IF NOT EXISTS idx_payouts_settlement_batch_id ON payouts(settlement_batch_id);
 CREATE INDEX IF NOT EXISTS idx_payouts_settlement_ledger_id ON payouts(settlement_ledger_id);
 CREATE INDEX IF NOT EXISTS idx_payouts_status ON payouts(status);
@@ -68,8 +68,8 @@ CREATE INDEX IF NOT EXISTS idx_payout_webhook_events_provider ON payout_webhook_
 CREATE INDEX IF NOT EXISTS idx_payout_webhook_events_event_type ON payout_webhook_events(event_type);
 CREATE INDEX IF NOT EXISTS idx_payout_webhook_events_processed ON payout_webhook_events(processed);
 
--- 5. Extend Worker Bank Accounts
-ALTER TABLE worker_bank_accounts
+-- 5. Extend Partners Bank Accounts
+ALTER TABLE Partners_bank_accounts
 ADD COLUMN IF NOT EXISTS provider_contact_id TEXT,
 ADD COLUMN IF NOT EXISTS provider_fund_account_id TEXT;
 
@@ -80,7 +80,7 @@ ALTER TABLE payout_provider_configs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE payout_webhook_events ENABLE ROW LEVEL SECURITY;
 
 -- Payouts Policies
-CREATE POLICY "Workers can view own payouts" ON payouts FOR SELECT TO authenticated USING (worker_id = auth.uid());
+CREATE POLICY "Partnerss can view own payouts" ON payouts FOR SELECT TO authenticated USING (Partners_id = auth.uid());
 CREATE POLICY "Admins can view all payouts" ON payouts FOR SELECT TO authenticated USING (EXISTS (SELECT 1 FROM users WHERE users.id = auth.uid() AND users.role = 'admin'));
 CREATE POLICY "Admins can manage payouts" ON payouts FOR ALL TO authenticated USING (EXISTS (SELECT 1 FROM users WHERE users.id = auth.uid() AND users.role = 'admin'));
 

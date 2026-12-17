@@ -1,9 +1,9 @@
 CREATE TYPE audit_action AS ENUM (
   'ADMIN_LOGIN',
-  'WORKER_KYC_APPROVED',
-  'WORKER_KYC_REJECTED',
-  'WORKER_SUSPENDED',
-  'WORKER_ACTIVATED',
+  'Partners_KYC_APPROVED',
+  'Partners_KYC_REJECTED',
+  'Partners_SUSPENDED',
+  'Partners_ACTIVATED',
   'MANUAL_ASSIGNMENT',
   'MANUAL_REASSIGNMENT',
   'SERVICE_CREATED',
@@ -21,7 +21,7 @@ CREATE TABLE audit_logs (
   id           UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   admin_id     UUID NOT NULL REFERENCES users(id),
   action       audit_action NOT NULL,
-  target_type  TEXT,        -- 'worker', 'customer', 'booking', 'service', etc.
+  target_type  TEXT,        -- 'Partners', 'customer', 'booking', 'service', etc.
   target_id    UUID,        -- the ID of the affected record
   metadata     JSONB,       -- any extra context (old value, new value, etc.)
   ip_address   TEXT,

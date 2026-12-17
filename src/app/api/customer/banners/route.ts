@@ -33,8 +33,8 @@ export async function GET(request: Request) {
 
     if (platform === 'mobile') {
       query = query.in('placement', [
-        'HERO', 'PROMO', 'CUSTOMER', 'MOBILE_HERO', 'MOBILE_PROMO', 
-        'CUSTOMER_HERO', 'CUSTOMER_PROMO', 'CUSTOMER_ALL', 
+        'HERO', 'PROMO', 'CUSTOMER', 'MOBILE_HERO', 'MOBILE_PROMO',
+        'CUSTOMER_HERO', 'CUSTOMER_PROMO', 'CUSTOMER_ALL',
         'CATALOG_HERO', 'GLOBAL_HERO'
       ]);
     } else if (platform === 'web') {
@@ -44,7 +44,7 @@ export async function GET(request: Request) {
       } else if (scope === 'catalog') {
         // Customer services catalog screen
         query = query.in('placement', [
-          'CATALOG_HERO', 'CATALOG_MASTER', 'CUSTOMER_WEB', 'CUSTOMER_ALL', 
+          'CATALOG_HERO', 'CATALOG_MASTER', 'CUSTOMER_WEB', 'CUSTOMER_ALL',
           'WEB', 'WEB_HERO'
         ]);
       } else {
@@ -54,20 +54,20 @@ export async function GET(request: Request) {
         ]);
       }
     } else {
-      // Exclude worker-only and public-only placements by default
+      // Exclude Partners-only and public-only placements by default
       query = query
-        .not('placement', 'ilike', 'WORKER_%')
+        .not('placement', 'ilike', 'Partners_%')
         .not('placement', 'ilike', 'PUBLIC_%');
     }
 
     // Run promo query concurrently if needed
     const promoPromise = platform !== 'web'
       ? supabaseAdmin
-          .from('promo_codes')
-          .select('*')
-          .eq('active', true)
-          .in('applicable_role', ['customer', 'all'])
-          .order('created_at', { ascending: false })
+        .from('promo_codes')
+        .select('*')
+        .eq('active', true)
+        .in('applicable_role', ['customer', 'all'])
+        .order('created_at', { ascending: false })
       : Promise.resolve({ data: null });
 
     const [{ data: banners, error }, { data: promos }] = await Promise.all([query, promoPromise]);

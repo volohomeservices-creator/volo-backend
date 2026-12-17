@@ -1,11 +1,11 @@
 -- 042_referral_program.sql
--- Full referral system for both customers and workers
+-- Full referral system for both customers and Partnerss
 -- Reward amounts managed dynamically from admin dashboard
 
 -- 1. Referral Settings (admin-configurable reward amounts)
 CREATE TABLE IF NOT EXISTS referral_settings (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    role TEXT NOT NULL CHECK (role IN ('customer', 'worker')),
+    role TEXT NOT NULL CHECK (role IN ('customer', 'Partners')),
     referrer_reward NUMERIC NOT NULL DEFAULT 500,   -- reward given to the person who referred
     referee_reward NUMERIC NOT NULL DEFAULT 200,    -- reward given to the new signup (discount)
     min_bookings_to_qualify INTEGER NOT NULL DEFAULT 1, -- referred user must complete N bookings
@@ -18,14 +18,14 @@ CREATE TABLE IF NOT EXISTS referral_settings (
 INSERT INTO referral_settings (role, referrer_reward, referee_reward, min_bookings_to_qualify)
 VALUES 
     ('customer', 500, 200, 1),
-    ('worker', 500, 0, 5)
+    ('Partners', 500, 0, 5)
 ON CONFLICT DO NOTHING;
 
--- 2. Add role column to referral_codes so we know whether the code is for customer or worker
-ALTER TABLE referral_codes ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'customer' CHECK (role IN ('customer', 'worker'));
+-- 2. Add role column to referral_codes so we know whether the code is for customer or Partners
+ALTER TABLE referral_codes ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'customer' CHECK (role IN ('customer', 'Partners'));
 
 -- 3. Add role to referrals table for filtering
-ALTER TABLE referrals ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'customer' CHECK (role IN ('customer', 'worker'));
+ALTER TABLE referrals ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'customer' CHECK (role IN ('customer', 'Partners'));
 
 -- 4. Add rewarded_at timestamp to referrals
 ALTER TABLE referrals ADD COLUMN IF NOT EXISTS rewarded_at TIMESTAMPTZ;

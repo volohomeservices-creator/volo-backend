@@ -8,42 +8,42 @@ import { ManualAssignmentStatus } from '@/types/manual-assignment';
 const SYSTEM_ADMIN_ID = 'ad8e7a68-b7eb-4b2a-8cfa-c529a65f9733';
 
 /**
- * Creates a manual assignment offer for a worker.
+ * Creates a manual assignment offer for a Partners.
  * Booking status remains MANUAL_ASSIGNMENT_REQUIRED.
  */
 export async function createManualAssignmentOffer(
   bookingId: string,
-  workerId: string,
+  PartnersId: string,
   adminId: string,
   notes?: string
 ): Promise<string> {
-  // 1. Verify worker eligibility
-  const { data: worker, error: workerErr } = await supabaseAdmin
-    .from('workers')
+  // 1. Verify Partners eligibility
+  const { data: Partners, error: PartnersErr } = await supabaseAdmin
+    .from('Partnerss')
     .select('status, kyc_status, users!inner(is_active)')
-    .eq('id', workerId)
+    .eq('id', PartnersId)
     .single();
 
-  if (workerErr || !worker) {
-    throw new Error('Worker not found');
+  if (PartnersErr || !Partners) {
+    throw new Error('Partners not found');
   }
 
-  const workerUsers = worker.users as any;
-  const isWorkerActive = Array.isArray(workerUsers) ? workerUsers[0]?.is_active : workerUsers?.is_active;
-  if (!isWorkerActive) {
-    throw new Error('Worker is suspended or inactive');
+  const PartnersUsers = Partners.users as any;
+  const isPartnersActive = Array.isArray(PartnersUsers) ? PartnersUsers[0]?.is_active : PartnersUsers?.is_active;
+  if (!isPartnersActive) {
+    throw new Error('Partners is suspended or inactive');
   }
 
-  if (worker.kyc_status !== 'APPROVED') {
-    throw new Error('Worker KYC is not approved');
+  if (Partners.kyc_status !== 'APPROVED') {
+    throw new Error('Partners KYC is not approved');
   }
 
-  if (worker.status === 'ON_JOB') {
-    throw new Error('Worker is currently busy on another job');
+  if (Partners.status === 'ON_JOB') {
+    throw new Error('Partners is currently busy on another job');
   }
 
-  if (worker.status !== 'ONLINE') {
-    throw new Error('Worker is not online');
+  if (Partners.status !== 'ONLINE') {
+    throw new Error('Partners is not online');
   }
 
   // 2. Verify booking status
@@ -64,7 +64,7 @@ export async function createManualAssignmentOffer(
   // 3. Mark any existing active manual offers for this booking as REASSIGNED (with audit and notification logs)
   const { data: activeOffers } = await supabaseAdmin
     .from('manual_assignment_history')
-    .select('id, worker_id')
+    .select('id, Partners_id')
     .eq('booking_id', bookingId)
     .eq('status', 'ASSIGNED');
 
@@ -76,7 +76,7 @@ export async function createManualAssignmentOffer(
         .eq('id', activeOffer.id);
 
       await dispatchNotification({
-        userId: activeOffer.worker_id,
+        userId: activeOffer.Partners_id,
         type: 'MANUAL_ASSIGNMENT_REASSIGNED',
         title: 'Offer Reassigned',
         body: 'A direct job offer sent to you has been reassigned to another provider.',
@@ -88,7 +88,7 @@ export async function createManualAssignmentOffer(
         action: AuditAction.MANUAL_ASSIGNMENT_REASSIGNED,
         target_type: 'booking',
         target_id: bookingId,
-        metadata: { offer_id: activeOffer.id, worker_id: activeOffer.worker_id }
+        metadata: { offer_id: activeOffer.id, Partners_id: activeOffer.Partners_id }
       });
     }
   }
@@ -100,7 +100,7 @@ export async function createManualAssignmentOffer(
     .from('manual_assignment_history')
     .insert({
       booking_id: bookingId,
-      worker_id: workerId,
+      Partners_id: PartnersId,
       assigned_by: adminId,
       status: 'ASSIGNED',
       notes: notes || null,
@@ -114,9 +114,9 @@ export async function createManualAssignmentOffer(
     throw new Error('Failed to create manual assignment offer');
   }
 
-  // 5. Create Notification for Worker
+  // 5. Create Notification for Partners
   await dispatchNotification({
-    userId: workerId,
+    userId: PartnersId,
     type: 'MANUAL_ASSIGNMENT_CREATED',
     title: 'New Manual Job Offer',
     body: `You have received a direct job offer from the admin. Notes: ${notes || 'None'}`,
@@ -129,19 +129,19 @@ export async function createManualAssignmentOffer(
     action: AuditAction.MANUAL_ASSIGNMENT_CREATED,
     target_type: 'booking',
     target_id: bookingId,
-    metadata: { offer_id: offer.id, worker_id: workerId, notes }
+    metadata: { offer_id: offer.id, Partners_id: PartnersId, notes }
   });
 
   return offer.id;
 }
 
 /**
- * Worker accepts manual assignment offer.
- * Booking status transitions to WORKER_ACCEPTED, worker status to ON_JOB.
+ * Partners accepts manual assignment offer.
+ * Booking status transitions to Partners_ACCEPTED, Partners status to ON_JOB.
  */
 export async function acceptManualAssignmentOffer(
   offerId: string,
-  workerId: string
+  PartnersId: string
 ): Promise<boolean> {
   // 1. Fetch manual offer
   const { data: offer, error: offerErr } = await supabaseAdmin
@@ -154,8 +154,8 @@ export async function acceptManualAssignmentOffer(
     throw new Error('Manual assignment offer not found');
   }
 
-  if (offer.worker_id !== workerId) {
-    throw new Error('Offer not assigned to this worker');
+  if (offer.Partners_id !== PartnersId) {
+    throw new Error('Offer not assigned to this Partners');
   }
 
   if (offer.status !== 'ASSIGNED') {
@@ -171,37 +171,37 @@ export async function acceptManualAssignmentOffer(
     throw new Error('Offer has expired');
   }
 
-  // 1b. Validate Worker Eligibility (Update 9)
-  const { data: worker, error: workerErr } = await supabaseAdmin
-    .from('workers')
+  // 1b. Validate Partners Eligibility (Update 9)
+  const { data: Partners, error: PartnersErr } = await supabaseAdmin
+    .from('Partnerss')
     .select('status, kyc_status, users!inner(is_active)')
-    .eq('id', workerId)
+    .eq('id', PartnersId)
     .single();
 
-  if (workerErr || !worker) {
-    throw new Error('Worker profile not found');
+  if (PartnersErr || !Partners) {
+    throw new Error('Partners profile not found');
   }
 
-  const workerUsers = worker.users as any;
-  const isWorkerActive = Array.isArray(workerUsers) ? workerUsers[0]?.is_active : workerUsers?.is_active;
-  if (!isWorkerActive) {
-    throw new Error('Worker is suspended or inactive');
+  const PartnersUsers = Partners.users as any;
+  const isPartnersActive = Array.isArray(PartnersUsers) ? PartnersUsers[0]?.is_active : PartnersUsers?.is_active;
+  if (!isPartnersActive) {
+    throw new Error('Partners is suspended or inactive');
   }
 
-  if (worker.kyc_status !== 'APPROVED') {
-    throw new Error('Worker KYC is not approved');
+  if (Partners.kyc_status !== 'APPROVED') {
+    throw new Error('Partners KYC is not approved');
   }
 
-  if (worker.status === 'SUSPENDED') {
-    throw new Error('Worker is suspended');
+  if (Partners.status === 'SUSPENDED') {
+    throw new Error('Partners is suspended');
   }
 
-  if (worker.status === 'ON_JOB') {
-    throw new Error('Worker is currently busy on another job');
+  if (Partners.status === 'ON_JOB') {
+    throw new Error('Partners is currently busy on another job');
   }
 
-  if (worker.status !== 'ONLINE') {
-    throw new Error('Worker is not online');
+  if (Partners.status !== 'ONLINE') {
+    throw new Error('Partners is not online');
   }
 
   const bookingId = offer.booking_id;
@@ -209,7 +209,7 @@ export async function acceptManualAssignmentOffer(
   // 2. Verify booking status
   const { data: booking, error: bookingErr } = await supabaseAdmin
     .from('bookings')
-    .select('status, customer_id, worker_id')
+    .select('status, customer_id, Partners_id')
     .eq('id', bookingId)
     .single();
 
@@ -221,8 +221,8 @@ export async function acceptManualAssignmentOffer(
     throw new Error('Booking is no longer awaiting assignment');
   }
 
-  if (booking.worker_id !== null) {
-    throw new Error('Booking is already assigned to a worker');
+  if (booking.Partners_id !== null) {
+    throw new Error('Booking is already assigned to a Partners');
   }
 
   // 4. Call auto_accept_booking RPC directly (FOR UPDATE lock) (Update 1)
@@ -230,7 +230,7 @@ export async function acceptManualAssignmentOffer(
     'auto_accept_booking',
     {
       p_booking_id: bookingId,
-      p_worker_id: workerId
+      p_Partners_id: PartnersId
     }
   );
 
@@ -267,7 +267,7 @@ export async function acceptManualAssignmentOffer(
       userId: offer.assigned_by,
       type: 'MANUAL_ASSIGNMENT_ACCEPTED',
       title: 'Manual Offer Accepted',
-      body: `Worker accepted direct job offer for booking ${bookingId}.`
+      body: `Partners accepted direct job offer for booking ${bookingId}.`
     })
   ]);
 
@@ -277,19 +277,19 @@ export async function acceptManualAssignmentOffer(
     action: AuditAction.MANUAL_ASSIGNMENT_ACCEPTED,
     target_type: 'booking',
     target_id: bookingId,
-    metadata: { offer_id: offerId, worker_id: workerId }
+    metadata: { offer_id: offerId, Partners_id: PartnersId }
   });
 
   return true;
 }
 
 /**
- * Worker rejects manual assignment offer.
- * Creates worker_job_rejections record.
+ * Partners rejects manual assignment offer.
+ * Creates Partners_job_rejections record.
  */
 export async function rejectManualAssignmentOffer(
   offerId: string,
-  workerId: string,
+  PartnersId: string,
   reason?: string
 ): Promise<void> {
   // 1. Fetch manual offer
@@ -303,8 +303,8 @@ export async function rejectManualAssignmentOffer(
     throw new Error('Manual assignment offer not found');
   }
 
-  if (offer.worker_id !== workerId) {
-    throw new Error('Offer not assigned to this worker');
+  if (offer.Partners_id !== PartnersId) {
+    throw new Error('Offer not assigned to this Partners');
   }
 
   if (offer.status !== 'ASSIGNED') {
@@ -319,14 +319,14 @@ export async function rejectManualAssignmentOffer(
     .update({ status: 'REJECTED', updated_at: new Date().toISOString() })
     .eq('id', offerId);
 
-  // 3. Create rejection record in worker_job_rejections
+  // 3. Create rejection record in Partners_job_rejections
   await supabaseAdmin
-    .from('worker_job_rejections')
+    .from('Partners_job_rejections')
     .upsert({
       booking_id: bookingId,
-      worker_id: workerId,
+      Partners_id: PartnersId,
       reason: reason || 'MANUAL_OFFER_REJECTED'
-    }, { onConflict: 'booking_id,worker_id' });
+    }, { onConflict: 'booking_id,Partners_id' });
 
   // 4. Notify admin
   await dispatchNotification({
@@ -342,6 +342,6 @@ export async function rejectManualAssignmentOffer(
     action: AuditAction.MANUAL_ASSIGNMENT_REJECTED,
     target_type: 'booking',
     target_id: bookingId,
-    metadata: { offer_id: offerId, worker_id: workerId, reason }
+    metadata: { offer_id: offerId, Partners_id: PartnersId, reason }
   });
 }

@@ -19,7 +19,7 @@ export async function POST(request: Request) {
       const recaptchaResult = await verifyRecaptchaToken(recaptchaToken, 'LOGIN');
       if (!recaptchaResult.success) {
         return NextResponse.json(
-          { success: false, error: `Verification failed. Please try again. Reason: ${recaptchaResult.reason}` }, 
+          { success: false, error: `Verification failed. Please try again. Reason: ${recaptchaResult.reason}` },
           { status: 400, headers: cacheHeaders }
         );
       }
@@ -153,18 +153,18 @@ export async function POST(request: Request) {
     if (user.role === 'customer') {
       redirectTo = !user.full_name ? '/customer/onboarding' : '/customer/dashboard';
     } else {
-      // Worker
-      const { data: workerProfile } = await supabaseAdmin
-        .from('workers')
+      // Partners
+      const { data: PartnersProfile } = await supabaseAdmin
+        .from('Partnerss')
         .select('kyc_status')
         .eq('id', user.id)
         .maybeSingle();
 
-      if (workerProfile?.kyc_status === 'REJECTED') {
+      if (PartnersProfile?.kyc_status === 'REJECTED') {
         return NextResponse.json({ error: 'KYC_REJECTED' }, { status: 403, headers: cacheHeaders });
       }
 
-      redirectTo = workerProfile?.kyc_status === 'APPROVED' ? '/worker/dashboard' : '/worker/kyc';
+      redirectTo = PartnersProfile?.kyc_status === 'APPROVED' ? '/Partners/dashboard' : '/Partners/kyc';
     }
 
     // 8. Log success (asynchronously, do not block response)

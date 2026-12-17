@@ -4,10 +4,10 @@
 ALTER TYPE payment_status ADD VALUE IF NOT EXISTS 'AUTHORIZED';
 ALTER TYPE payment_status ADD VALUE IF NOT EXISTS 'CAPTURED';
 
--- 2. Worker Wallets
-CREATE TABLE IF NOT EXISTS worker_wallets (
+-- 2. Partners Wallets
+CREATE TABLE IF NOT EXISTS Partners_wallets (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    worker_id UUID UNIQUE NOT NULL REFERENCES workers(id) ON DELETE CASCADE,
+    Partners_id UUID UNIQUE NOT NULL REFERENCES Partnerss(id) ON DELETE CASCADE,
     balance NUMERIC(12,2) DEFAULT 0,
     minimum_balance NUMERIC(12,2) DEFAULT -500,
     is_active BOOLEAN DEFAULT TRUE,
@@ -15,14 +15,14 @@ CREATE TABLE IF NOT EXISTS worker_wallets (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_worker_wallets_worker_id ON worker_wallets(worker_id);
+CREATE INDEX IF NOT EXISTS idx_Partners_wallets_Partners_id ON Partners_wallets(Partners_id);
 
 -- 3. Wallet Transactions
 DROP TABLE IF EXISTS commission_wallet_transactions CASCADE;
 
 CREATE TABLE IF NOT EXISTS wallet_transactions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    worker_id UUID NOT NULL REFERENCES workers(id) ON DELETE CASCADE,
+    Partners_id UUID NOT NULL REFERENCES Partnerss(id) ON DELETE CASCADE,
     booking_id UUID REFERENCES bookings(id) ON DELETE SET NULL,
     type TEXT NOT NULL,
     amount NUMERIC(12,2),
@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS wallet_transactions (
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_wallet_transactions_worker_id ON wallet_transactions(worker_id);
+CREATE INDEX IF NOT EXISTS idx_wallet_transactions_Partners_id ON wallet_transactions(Partners_id);
 
 -- 4. Commission Rules
 CREATE TABLE IF NOT EXISTS commission_rules (
@@ -57,7 +57,7 @@ DROP TABLE IF EXISTS settlement_ledger CASCADE;
 
 CREATE TABLE settlement_ledger (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    worker_id UUID NOT NULL REFERENCES workers(id) ON DELETE CASCADE,
+    Partners_id UUID NOT NULL REFERENCES Partnerss(id) ON DELETE CASCADE,
     booking_id UUID NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
     gross_amount NUMERIC(12,2),
     commission_amount NUMERIC(12,2),
@@ -66,11 +66,11 @@ CREATE TABLE settlement_ledger (
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_settlement_ledger_worker_id ON settlement_ledger(worker_id);
+CREATE INDEX IF NOT EXISTS idx_settlement_ledger_Partners_id ON settlement_ledger(Partners_id);
 
 -- 6.5. Wallet Deduction RPC with FOR UPDATE locking
 CREATE OR REPLACE FUNCTION deduct_wallet_commission(
-  p_worker_id UUID,
+  p_Partners_id UUID,
   p_booking_id UUID,
   p_amount NUMERIC
 ) RETURNS JSONB AS $$
@@ -80,25 +80,25 @@ DECLARE
 BEGIN
   -- Lock the row
   SELECT balance INTO v_balance_before
-  FROM worker_wallets
-  WHERE worker_id = p_worker_id
+  FROM Partners_wallets
+  WHERE Partners_id = p_Partners_id
   FOR UPDATE;
 
   IF v_balance_before IS NULL THEN
-    RAISE EXCEPTION 'Wallet not found for worker';
+    RAISE EXCEPTION 'Wallet not found for Partners';
   END IF;
 
   v_balance_after := v_balance_before - p_amount;
 
-  UPDATE worker_wallets
+  UPDATE Partners_wallets
   SET balance = v_balance_after,
       updated_at = NOW()
-  WHERE worker_id = p_worker_id;
+  WHERE Partners_id = p_Partners_id;
 
   INSERT INTO wallet_transactions (
-    worker_id, booking_id, type, amount, balance_before, balance_after, description
+    Partners_id, booking_id, type, amount, balance_before, balance_after, description
   ) VALUES (
-    p_worker_id, p_booking_id, 'COMMISSION_DEDUCTION', p_amount, v_balance_before, v_balance_after, 'Commission deducted for booking ' || p_booking_id
+    p_Partners_id, p_booking_id, 'COMMISSION_DEDUCTION', p_amount, v_balance_before, v_balance_after, 'Commission deducted for booking ' || p_booking_id
   );
 
   RETURN jsonb_build_object('success', true, 'balance_after', v_balance_after);
@@ -106,19 +106,19 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- 7. RLS Policies
-ALTER TABLE worker_wallets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE Partners_wallets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE wallet_transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE commission_rules ENABLE ROW LEVEL SECURITY;
 ALTER TABLE payment_attempts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE settlement_ledger ENABLE ROW LEVEL SECURITY;
 
--- Worker Wallets Policies
-CREATE POLICY "Workers can view own wallet" ON worker_wallets FOR SELECT TO authenticated USING (worker_id = auth.uid());
-CREATE POLICY "Admins can view all wallets" ON worker_wallets FOR SELECT TO authenticated USING (EXISTS (SELECT 1 FROM users WHERE users.id = auth.uid() AND users.role = 'admin'));
-CREATE POLICY "Admins can update all wallets" ON worker_wallets FOR UPDATE TO authenticated USING (EXISTS (SELECT 1 FROM users WHERE users.id = auth.uid() AND users.role = 'admin'));
+-- Partners Wallets Policies
+CREATE POLICY "Partnerss can view own wallet" ON Partners_wallets FOR SELECT TO authenticated USING (Partners_id = auth.uid());
+CREATE POLICY "Admins can view all wallets" ON Partners_wallets FOR SELECT TO authenticated USING (EXISTS (SELECT 1 FROM users WHERE users.id = auth.uid() AND users.role = 'admin'));
+CREATE POLICY "Admins can update all wallets" ON Partners_wallets FOR UPDATE TO authenticated USING (EXISTS (SELECT 1 FROM users WHERE users.id = auth.uid() AND users.role = 'admin'));
 
 -- Wallet Transactions Policies
-CREATE POLICY "Workers can view own transactions" ON wallet_transactions FOR SELECT TO authenticated USING (worker_id = auth.uid());
+CREATE POLICY "Partnerss can view own transactions" ON wallet_transactions FOR SELECT TO authenticated USING (Partners_id = auth.uid());
 CREATE POLICY "Admins can view all transactions" ON wallet_transactions FOR SELECT TO authenticated USING (EXISTS (SELECT 1 FROM users WHERE users.id = auth.uid() AND users.role = 'admin'));
 CREATE POLICY "Admins can insert transactions" ON wallet_transactions FOR INSERT TO authenticated WITH CHECK (EXISTS (SELECT 1 FROM users WHERE users.id = auth.uid() AND users.role = 'admin'));
 
@@ -130,5 +130,5 @@ CREATE POLICY "Admins can manage commission rules" ON commission_rules FOR ALL T
 CREATE POLICY "Admins can view payment attempts" ON payment_attempts FOR SELECT TO authenticated USING (EXISTS (SELECT 1 FROM users WHERE users.id = auth.uid() AND users.role = 'admin'));
 
 -- Settlement Ledger Policies
-CREATE POLICY "Workers can view own settlements" ON settlement_ledger FOR SELECT TO authenticated USING (worker_id = auth.uid());
+CREATE POLICY "Partnerss can view own settlements" ON settlement_ledger FOR SELECT TO authenticated USING (Partners_id = auth.uid());
 CREATE POLICY "Admins can view all settlements" ON settlement_ledger FOR SELECT TO authenticated USING (EXISTS (SELECT 1 FROM users WHERE users.id = auth.uid() AND users.role = 'admin'));

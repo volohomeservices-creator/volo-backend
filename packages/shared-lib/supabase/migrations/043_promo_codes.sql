@@ -11,7 +11,7 @@ CREATE TABLE promo_codes (
     max_discount_amount NUMERIC,          -- cap for PERCENT type
     max_uses INTEGER DEFAULT NULL,        -- NULL = unlimited
     used_count INTEGER DEFAULT 0,
-    applicable_role TEXT DEFAULT 'customer' CHECK (applicable_role IN ('customer', 'worker', 'all')),
+    applicable_role TEXT DEFAULT 'customer' CHECK (applicable_role IN ('customer', 'Partners', 'all')),
     valid_from TIMESTAMPTZ DEFAULT NOW(),
     expires_at TIMESTAMPTZ DEFAULT NULL,  -- NULL = never expires
     active BOOLEAN DEFAULT true,
@@ -50,7 +50,7 @@ CREATE POLICY "Admins have full access to promo_code_usages" ON promo_code_usage
     FOR ALL TO authenticated
     USING (EXISTS (SELECT 1 FROM users WHERE users.id = auth.uid() AND users.role = 'ADMIN'));
 
--- Customers / Workers can read active codes (needed for validation)
+-- Customers / Partnerss can read active codes (needed for validation)
 CREATE POLICY "Authenticated users can read active promo_codes" ON promo_codes
     FOR SELECT TO authenticated
     USING (active = true AND (expires_at IS NULL OR expires_at > NOW()));

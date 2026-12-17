@@ -1,19 +1,19 @@
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
-import { getWorkerPayoutReport } from '@/lib/payouts/payout-reporting';
+import { getPartnersPayoutReport } from '@/lib/payouts/payout-reporting';
 import { supabaseAdmin } from '@/lib/supabase-server';
 
 export async function GET(request: Request) {
   try {
-    const session = await requireRole(request, 'worker');
+    const session = await requireRole(request, 'Partners');
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const report = await getWorkerPayoutReport(session.user_id);
+    const report = await getPartnersPayoutReport(session.user_id);
 
     const { data: payouts, error } = await supabaseAdmin
       .from('payouts')
       .select('id, amount, status, created_at, settlement_batches(batch_reference)')
-      .eq('worker_id', session.user_id)
+      .eq('Partners_id', session.user_id)
       .order('created_at', { ascending: false })
       .limit(50);
 

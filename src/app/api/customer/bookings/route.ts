@@ -23,7 +23,7 @@ export async function GET(request: Request) {
     // Fetch active bookings (not completed and not cancelled)
     const { data: bookings, error } = await supabaseAdmin
       .from('bookings')
-      .select('*, service_items(name, description, base_price, estimated_mins), workers(users(full_name, phone))')
+      .select('*, service_items(name, description, base_price, estimated_mins), Partnerss(users(full_name, phone))')
       .eq('customer_id', customerId)
       .not('status', 'in', '("COMPLETED","CANCELLED")')
       .order('created_at', { ascending: false });
@@ -386,12 +386,12 @@ export async function POST(request: Request) {
       const isScheduled = !!(scheduled_at && new Date(scheduled_at) > new Date());
       const formattedDate = isScheduled
         ? new Date(scheduled_at).toLocaleDateString('en-IN', {
-            timeZone: 'Asia/Kolkata',
-            month: 'short',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit'
-          })
+          timeZone: 'Asia/Kolkata',
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        })
         : '';
 
       await dispatchNotification({

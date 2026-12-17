@@ -48,13 +48,13 @@ export async function getMonthlySettlementReport(monthStartDate: Date, monthEndD
   if (error || !data) return null;
 
   let platformRevenue = 0;
-  let workerEarnings = 0;
+  let PartnersEarnings = 0;
   let totalBatches = data.length;
   let successBatches = 0;
 
   data.forEach(batch => {
     platformRevenue += Number(batch.commission_amount || 0);
-    workerEarnings += Number(batch.net_amount || 0);
+    PartnersEarnings += Number(batch.net_amount || 0);
 
     if (batch.status === 'PAID') successBatches++;
   });
@@ -63,7 +63,7 @@ export async function getMonthlySettlementReport(monthStartDate: Date, monthEndD
 
   return {
     platformRevenue,
-    workerEarnings,
+    PartnersEarnings,
     settlementSuccessRate
   };
 }

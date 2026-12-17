@@ -1,20 +1,20 @@
 -- 1. Extend booking_status enum
 ALTER TYPE booking_status ADD VALUE IF NOT EXISTS 'MANUAL_ASSIGNMENT_REQUIRED';
 
--- 2. Add service category matching to workers
+-- 2. Add service category matching to Partnerss
 DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM information_schema.columns
-    WHERE table_name='workers' AND column_name='service_category_ids'
+    WHERE table_name='Partnerss' AND column_name='service_category_ids'
   ) THEN
-    ALTER TABLE workers
+    ALTER TABLE Partnerss
     ADD COLUMN service_category_ids UUID[] DEFAULT '{}';
   END IF;
 END $$;
 
-CREATE INDEX IF NOT EXISTS idx_workers_service_categories
-  ON workers USING GIN (service_category_ids);
+CREATE INDEX IF NOT EXISTS idx_Partnerss_service_categories
+  ON Partnerss USING GIN (service_category_ids);
 
 -- 3. assignment_queue table
 DO $$
@@ -24,7 +24,7 @@ BEGIN
       'QUEUED',        -- SCHEDULED booking waiting for trigger time
       'PROCESSING',    -- Groups being formed, about to broadcast
       'BROADCASTING',  -- Active group notified, waiting for accept/timeout
-      'ASSIGNED',      -- A worker accepted
+      'ASSIGNED',      -- A Partners accepted
       'FAILED'         -- All groups exhausted → MANUAL_ASSIGNMENT_REQUIRED
     );
   END IF;
@@ -34,10 +34,10 @@ CREATE TABLE IF NOT EXISTS assignment_queue (
   id               UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   booking_id       UUID NOT NULL UNIQUE REFERENCES bookings(id),
   current_group    SMALLINT NOT NULL DEFAULT 1 CHECK (current_group IN (1,2,3)),
-  -- JSONB array: [{"worker_id":"uuid","distance_km":2.3}, ...]
-  group_workers    JSONB NOT NULL DEFAULT '[]',
-  -- All workers across all groups that have been broadcast to
-  all_notified_workers UUID[] DEFAULT '{}',
+  -- JSONB array: [{"Partners_id":"uuid","distance_km":2.3}, ...]
+  group_Partnerss    JSONB NOT NULL DEFAULT '[]',
+  -- All Partnerss across all groups that have been broadcast to
+  all_notified_Partnerss UUID[] DEFAULT '{}',
   status           assignment_queue_status NOT NULL DEFAULT 'QUEUED',
   attempts         SMALLINT DEFAULT 0,
   group_expires_at TIMESTAMPTZ,   -- NULL for QUEUED state
@@ -53,21 +53,21 @@ CREATE INDEX IF NOT EXISTS idx_assignment_queue_status_expires
   ON assignment_queue(status, group_expires_at)
   WHERE status IN ('BROADCASTING', 'QUEUED');
 
--- 4. worker_job_rejections table
-CREATE TABLE IF NOT EXISTS worker_job_rejections (
+-- 4. Partners_job_rejections table
+CREATE TABLE IF NOT EXISTS Partners_job_rejections (
   id         UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   booking_id UUID NOT NULL REFERENCES bookings(id),
-  worker_id  UUID NOT NULL REFERENCES workers(id),
+  Partners_id  UUID NOT NULL REFERENCES Partnerss(id),
   reason     TEXT,
   created_at TIMESTAMPTZ DEFAULT NOW(),
-  UNIQUE(booking_id, worker_id)
+  UNIQUE(booking_id, Partners_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_rejections_booking
-  ON worker_job_rejections(booking_id);
+  ON Partners_job_rejections(booking_id);
 
 -- 5. Updated Haversine function with eligibility filters
-CREATE OR REPLACE FUNCTION find_nearby_eligible_workers(
+CREATE OR REPLACE FUNCTION find_nearby_eligible_Partnerss(
   p_lat               DOUBLE PRECISION,
   p_lng               DOUBLE PRECISION,
   p_radius_km         DOUBLE PRECISION DEFAULT 10,
@@ -76,11 +76,11 @@ CREATE OR REPLACE FUNCTION find_nearby_eligible_workers(
   p_payment_mode      TEXT DEFAULT 'ONLINE'
 )
 RETURNS TABLE (
-  worker_id   UUID,
+  Partners_id   UUID,
   distance_km DOUBLE PRECISION
 ) LANGUAGE sql STABLE AS $$
   SELECT
-    w.id AS worker_id,
+    w.id AS Partners_id,
     (
       6371 * acos(
         LEAST(1.0,
@@ -90,7 +90,7 @@ RETURNS TABLE (
         )
       )
     ) AS distance_km
-  FROM workers w
+  FROM Partnerss w
   JOIN users u ON u.id = w.id
   WHERE
     w.status = 'ONLINE'
@@ -112,13 +112,13 @@ RETURNS TABLE (
         WHERE key = 'min_cod_wallet_balance'
       )
     )
-    -- Exclude workers who already rejected this booking
+    -- Exclude Partnerss who already rejected this booking
     AND (
       p_booking_id IS NULL
       OR NOT EXISTS (
-        SELECT 1 FROM worker_job_rejections r
+        SELECT 1 FROM Partners_job_rejections r
         WHERE r.booking_id = p_booking_id
-        AND r.worker_id = w.id
+        AND r.Partners_id = w.id
       )
     )
     -- Distance limit
@@ -137,7 +137,7 @@ $$;
 -- 6. Race-safe accept function (FOR UPDATE lock)
 CREATE OR REPLACE FUNCTION auto_accept_booking(
   p_booking_id UUID,
-  p_worker_id  UUID
+  p_Partners_id  UUID
 ) RETURNS BOOLEAN LANGUAGE plpgsql AS $$
 DECLARE
   v_status booking_status;
@@ -148,23 +148,23 @@ BEGIN
   WHERE id = p_booking_id
   FOR UPDATE;
 
-  -- Already assigned by another worker
+  -- Already assigned by another Partners
   IF v_status != 'PENDING_ASSIGNMENT' THEN
     RETURN FALSE;
   END IF;
 
-  -- Assign this worker
+  -- Assign this Partners
   UPDATE bookings SET
-    worker_id  = p_worker_id,
-    status     = 'WORKER_ACCEPTED',
+    Partners_id  = p_Partners_id,
+    status     = 'Partners_ACCEPTED',
     updated_at = NOW()
   WHERE id = p_booking_id;
 
-  -- Mark worker as ON_JOB
-  UPDATE workers SET
+  -- Mark Partners as ON_JOB
+  UPDATE Partnerss SET
     status     = 'ON_JOB',
     updated_at = NOW()
-  WHERE id = p_worker_id;
+  WHERE id = p_Partners_id;
 
   RETURN TRUE;
 END;

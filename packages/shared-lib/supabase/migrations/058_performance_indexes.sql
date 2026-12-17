@@ -4,19 +4,19 @@
 -- 1. Geo-Spatial Query Optimization (Bounding Box & Nearest Search)
 -- Since PostGIS is deferred until measurable benefit is proven, we use composite B-Tree indexes 
 -- to vastly accelerate lat/lng range bounding queries in the Assignment Engine.
-CREATE INDEX IF NOT EXISTS idx_worker_locations_lat_lng 
-ON worker_locations (lat, lng);
+CREATE INDEX IF NOT EXISTS idx_Partners_locations_lat_lng 
+ON Partners_locations (lat, lng);
 
--- In the Assignment Engine, we often filter by worker status (e.g. ONLINE) alongside bounding boxes.
+-- In the Assignment Engine, we often filter by Partners status (e.g. ONLINE) alongside bounding boxes.
 -- A composite index on status + lat + lng is highly optimal for these queries.
-CREATE INDEX IF NOT EXISTS idx_workers_status_updated_at
-ON workers (status, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_Partnerss_status_updated_at
+ON Partnerss (status, updated_at DESC);
 
 CREATE INDEX IF NOT EXISTS idx_bookings_status_customer
 ON bookings (status, customer_id);
 
-CREATE INDEX IF NOT EXISTS idx_bookings_status_worker
-ON bookings (status, worker_id);
+CREATE INDEX IF NOT EXISTS idx_bookings_status_Partners
+ON bookings (status, Partners_id);
 
 -- 2. Audit Logs & Rate Limits (Preparation for large volume)
 -- Creating BRIN (Block Range Index) or B-Tree indexes on timestamp columns 

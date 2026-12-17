@@ -78,11 +78,52 @@ export async function POST(request: Request) {
 
       if (insertErr || !newUser) {
         console.error('[Verify Token] Failed to create user:', insertErr);
-        return NextResponse.json({ error: 'Failed to create user record' }, { status: 500, headers: cacheHeaders });
-      }
+        const errText = `${insertErr?.message || ''} ${insertErr?.details || ''}`.toLowerCase();
+        if (insertErr?.code === '23505' && errText.includes('email')) {
+          return NextResponse.json(
+            {
+              error: 'EMAIL_ALREADY_EXISTS',
+              message: 'This email address is already registered with another account. Please use a different email address.',
+            },
+            { status: 409, headers: cacheHeaders }
+          );
+        }
 
-      user_id = newUser.id;
-      is_active = newUser.is_active;
+        if (insertErr?.code === '23505' && errText.includes('firebase_uid')) {
+          const { data: userByUid } = await supabaseAdmin
+            .from('users')
+            .select('*')
+            .eq('firebase_uid', firebase_uid)
+            .maybeSingle();
+
+          if (userByUid) {
+            if (userByUid.role !== role) {
+              const registeredPortal = userByUid.role === 'customer' ? 'Customer Portal' : 'Partner Portal';
+              return NextResponse.json({
+                error: 'UNAUTHORIZED_ROLE',
+                message: `This account is registered as a ${userByUid.role === 'customer' ? 'Customer' : 'Partner'}. Please switch to the ${registeredPortal}.`
+              }, { status: 403, headers: cacheHeaders });
+            }
+            user_id = userByUid.id;
+            is_active = userByUid.is_active;
+            is_suspended = userByUid.is_suspended ?? false;
+            existing_pin_hash = userByUid.pin_hash;
+            current_full_name = userByUid.full_name || computedFullName || '';
+            isNewUser = false;
+            await supabaseAdmin
+              .from('users')
+              .update({ phone: formattedPhone, last_login_at: new Date().toISOString() })
+              .eq('id', user_id);
+          } else {
+            return NextResponse.json({ error: 'Failed to create user record', details: insertErr?.message }, { status: 500, headers: cacheHeaders });
+          }
+        } else {
+          return NextResponse.json({ error: 'Failed to create user record', details: insertErr?.message }, { status: 500, headers: cacheHeaders });
+        }
+      } else {
+        user_id = newUser.id;
+        is_active = newUser.is_active;
+      }
 
       // If worker, insert workers table
       if (role === 'worker') {
@@ -94,7 +135,7 @@ export async function POST(request: Request) {
             kyc_status: 'PENDING'
           });
 
-        if (workerErr) {
+        if (workerErr && workerErr.code !== '23505') {
           console.error('[Verify Token] Failed to initialize worker profile:', workerErr);
           return NextResponse.json({ error: 'Failed to initialize worker profile' }, { status: 500, headers: cacheHeaders });
         }

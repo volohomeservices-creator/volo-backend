@@ -65,13 +65,13 @@ export async function POST(request: Request) {
 
     // Calculate proper redirection destination
     let redirectTo = '/';
-    if (session.role === 'worker') {
-      const { data: worker } = await supabaseAdmin
-        .from('workers')
+    if (session.role === 'Partners') {
+      const { data: Partners } = await supabaseAdmin
+        .from('Partnerss')
         .select('kyc_status')
         .eq('id', session.user_id)
         .maybeSingle();
-      redirectTo = worker?.kyc_status === 'APPROVED' ? '/worker/dashboard' : '/worker/kyc';
+      redirectTo = Partners?.kyc_status === 'APPROVED' ? '/Partners/dashboard' : '/Partners/kyc';
     } else if (session.role === 'customer') {
       const { data: user } = await supabaseAdmin
         .from('users')

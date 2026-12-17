@@ -12,13 +12,13 @@ const VerifySchema = z.object({
 });
 
 /**
- * POST /api/worker/wallet-topup/verify
+ * POST /api/Partners/wallet-topup/verify
  * Verifies Razorpay payment signature and credits the partner's wallet.
  */
 export async function POST(request: Request) {
   try {
-    const session = await requireRole(request, 'worker');
-    const workerId = session.user_id;
+    const session = await requireRole(request, 'Partners');
+    const PartnersId = session.user_id;
 
     const { data: body, errorResponse } = await validateBody(request, VerifySchema);
     if (errorResponse) return errorResponse;
@@ -43,7 +43,7 @@ export async function POST(request: Request) {
     const { data: existingTxn } = await supabaseAdmin
       .from('wallet_transactions')
       .select('id')
-      .eq('worker_id', workerId)
+      .eq('Partners_id', PartnersId)
       .eq('type', 'TOPUP')
       .like('description', `%${razorpay_payment_id}%`)
       .maybeSingle();
@@ -51,9 +51,9 @@ export async function POST(request: Request) {
     if (existingTxn) {
       // Already processed
       const { data: wallet } = await supabaseAdmin
-        .from('worker_wallets')
+        .from('Partners_wallets')
         .select('balance')
-        .eq('worker_id', workerId)
+        .eq('Partners_id', PartnersId)
         .single();
 
       return NextResponse.json({
@@ -71,7 +71,7 @@ export async function POST(request: Request) {
       .from('wallet_topup_orders')
       .select('amount, status')
       .eq('razorpay_order_id', razorpay_order_id)
-      .eq('worker_id', workerId)
+      .eq('Partners_id', PartnersId)
       .maybeSingle();
 
     if (topupOrder) {
@@ -103,15 +103,15 @@ export async function POST(request: Request) {
 
     // 4. Credit the wallet
     let { data: wallet } = await supabaseAdmin
-      .from('worker_wallets')
+      .from('Partners_wallets')
       .select('*')
-      .eq('worker_id', workerId)
+      .eq('Partners_id', PartnersId)
       .maybeSingle();
 
     if (!wallet) {
       const { data: newWallet } = await supabaseAdmin
-        .from('worker_wallets')
-        .insert({ worker_id: workerId, balance: 0.00, minimum_balance: -500.00 })
+        .from('Partners_wallets')
+        .insert({ Partners_id: PartnersId, balance: 0.00, minimum_balance: -500.00 })
         .select('*')
         .single();
       wallet = newWallet;
@@ -124,15 +124,15 @@ export async function POST(request: Request) {
     const newBalance = Number(wallet.balance) + topupAmount;
 
     const { error: updateErr } = await supabaseAdmin
-      .from('worker_wallets')
+      .from('Partners_wallets')
       .update({ balance: newBalance, updated_at: new Date().toISOString() })
-      .eq('worker_id', workerId);
+      .eq('Partners_id', PartnersId);
 
     if (updateErr) throw updateErr;
 
     // 5. Log the transaction
     await supabaseAdmin.from('wallet_transactions').insert({
-      worker_id: workerId,
+      Partners_id: PartnersId,
       amount: topupAmount,
       type: 'TOPUP',
       description: `Razorpay top-up ₹${topupAmount} (Payment: ${razorpay_payment_id})`,

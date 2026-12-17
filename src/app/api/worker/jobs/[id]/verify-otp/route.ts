@@ -10,8 +10,8 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await requireRole(request, 'worker');
-    const workerId = session.user_id;
+    const session = await requireRole(request, 'Partners');
+    const PartnersId = session.user_id;
     const { id } = await params;
     const { data: { otp }, errorResponse } = await validateBody(request, z.any());
     if (errorResponse) return errorResponse;
@@ -31,8 +31,8 @@ export async function POST(
       return NextResponse.json({ error: 'Booking not found.' }, { status: 404 });
     }
 
-    // 2. Validate worker owns this job
-    if (booking.worker_id !== workerId) {
+    // 2. Validate Partners owns this job
+    if (booking.Partners_id !== PartnersId) {
       return NextResponse.json({ error: 'Access denied.' }, { status: 403 });
     }
 
@@ -45,7 +45,7 @@ export async function POST(
       return NextResponse.json({ error: 'Invalid OTP code. Please verify and submit again.' }, { status: 400 });
     }
 
-    // 4. Update booking and worker statuses
+    // 4. Update booking and Partners statuses
     const { error: bookingUpdateErr } = await supabaseAdmin
       .from('bookings')
       .update({
@@ -57,15 +57,15 @@ export async function POST(
 
     if (bookingUpdateErr) throw bookingUpdateErr;
 
-    const { error: workerUpdateErr } = await supabaseAdmin
-      .from('workers')
+    const { error: PartnersUpdateErr } = await supabaseAdmin
+      .from('Partnerss')
       .update({
         status: 'ON_JOB',
         updated_at: new Date().toISOString()
       })
-      .eq('id', workerId);
+      .eq('id', PartnersId);
 
-    if (workerUpdateErr) throw workerUpdateErr;
+    if (PartnersUpdateErr) throw PartnersUpdateErr;
 
     // Notify customer
     await dispatchNotification({

@@ -3,11 +3,11 @@ import { supabaseAdmin } from './supabase-server';
 import { logAuditAction } from './audit';
 import { AuditAction, WalletTxnType } from '@/types';
 
-export async function createWallet(workerId: string): Promise<boolean> {
+export async function createWallet(PartnersId: string): Promise<boolean> {
   const { data: existing } = await supabaseAdmin
-    .from('worker_wallets')
+    .from('Partners_wallets')
     .select('id')
-    .eq('worker_id', workerId)
+    .eq('Partners_id', PartnersId)
     .single();
 
   if (existing) {
@@ -15,9 +15,9 @@ export async function createWallet(workerId: string): Promise<boolean> {
   }
 
   const { error } = await supabaseAdmin
-    .from('worker_wallets')
+    .from('Partners_wallets')
     .insert({
-      worker_id: workerId,
+      Partners_id: PartnersId,
       balance: 0,
       minimum_balance: -500,
       is_active: true
@@ -29,21 +29,21 @@ export async function createWallet(workerId: string): Promise<boolean> {
   }
 
   await logAuditAction({
-    admin_id: workerId,
+    admin_id: PartnersId,
     action: AuditAction.WALLET_CREATED,
-    target_type: 'worker',
-    target_id: workerId,
+    target_type: 'Partners',
+    target_id: PartnersId,
     metadata: { initial_balance: 0, minimum_balance: -500 }
   });
 
   return true;
 }
 
-export async function getBalance(workerId: string): Promise<number> {
+export async function getBalance(PartnersId: string): Promise<number> {
   const { data, error } = await supabaseAdmin
-    .from('worker_wallets')
+    .from('Partners_wallets')
     .select('balance')
-    .eq('worker_id', workerId)
+    .eq('Partners_id', PartnersId)
     .single();
 
   if (error || !data) {
@@ -53,11 +53,11 @@ export async function getBalance(workerId: string): Promise<number> {
   return Number(data.balance);
 }
 
-export async function validateWallet(workerId: string): Promise<boolean> {
+export async function validateWallet(PartnersId: string): Promise<boolean> {
   const { data, error } = await supabaseAdmin
-    .from('worker_wallets')
+    .from('Partners_wallets')
     .select('balance, minimum_balance')
-    .eq('worker_id', workerId)
+    .eq('Partners_id', PartnersId)
     .single();
 
   if (error || !data) {
@@ -68,13 +68,13 @@ export async function validateWallet(workerId: string): Promise<boolean> {
 }
 
 export async function deductCommission(
-  workerId: string,
+  PartnersId: string,
   bookingId: string,
   amount: number
 ): Promise<{ success: boolean; error?: string }> {
   // Use a Postgres function to safely deduct and create ledger entry in a transaction
   const { data, error } = await supabaseAdmin.rpc('deduct_wallet_commission', {
-    p_worker_id: workerId,
+    p_Partners_id: PartnersId,
     p_booking_id: bookingId,
     p_amount: amount
   });
@@ -85,25 +85,25 @@ export async function deductCommission(
   }
 
   await logAuditAction({
-    admin_id: workerId,
+    admin_id: PartnersId,
     action: AuditAction.COMMISSION_DEDUCTED,
-    target_type: 'worker',
-    target_id: workerId,
+    target_type: 'Partners',
+    target_id: PartnersId,
     metadata: { booking_id: bookingId, amount }
   });
 
   return { success: true };
 }
 
-export async function creditWorkerKycWelcomeBonus(workerId: string): Promise<{ credited: boolean; amount?: number }> {
+export async function creditPartnersKycWelcomeBonus(PartnersId: string): Promise<{ credited: boolean; amount?: number }> {
   try {
-    await createWallet(workerId);
+    await createWallet(PartnersId);
 
     const { data: referral, error: refErr } = await supabaseAdmin
       .from('referrals')
       .select('id, referral_code, referee_reward_amount, referee_rewarded_at, role')
-      .eq('referred_user_id', workerId)
-      .eq('role', 'worker')
+      .eq('referred_user_id', PartnersId)
+      .eq('role', 'Partners')
       .is('referee_rewarded_at', null)
       .maybeSingle();
 
@@ -116,7 +116,7 @@ export async function creditWorkerKycWelcomeBonus(workerId: string): Promise<{ c
       const { data: settings } = await supabaseAdmin
         .from('referral_settings')
         .select('referee_reward')
-        .eq('role', 'worker')
+        .eq('role', 'Partners')
         .eq('active', true)
         .maybeSingle();
 
@@ -132,24 +132,24 @@ export async function creditWorkerKycWelcomeBonus(workerId: string): Promise<{ c
     }
 
     const { data: wallet } = await supabaseAdmin
-      .from('worker_wallets')
+      .from('Partners_wallets')
       .select('balance')
-      .eq('worker_id', workerId)
+      .eq('Partners_id', PartnersId)
       .maybeSingle();
 
     const prevBal = Number(wallet?.balance || 0);
     const newBal = prevBal + rewardAmount;
 
     await supabaseAdmin
-      .from('worker_wallets')
+      .from('Partners_wallets')
       .update({
         balance: newBal,
         updated_at: new Date().toISOString()
       })
-      .eq('worker_id', workerId);
+      .eq('Partners_id', PartnersId);
 
     await supabaseAdmin.from('wallet_transactions').insert({
-      worker_id: workerId,
+      Partners_id: PartnersId,
       type: 'CREDIT',
       amount: rewardAmount,
       balance_before: prevBal,
@@ -168,7 +168,7 @@ export async function creditWorkerKycWelcomeBonus(workerId: string): Promise<{ c
     try {
       const { dispatchNotification } = await import('./notification-dispatcher');
       await dispatchNotification({
-        userId: workerId,
+        userId: PartnersId,
         type: 'REFERRAL_REWARDED',
         title: '🎁 Welcome Sign-up Bonus Credited!',
         body: `Congratulations! Your KYC is verified. Your ₹${rewardAmount} referral sign-up bonus has been credited to your Partners wallet.`,
@@ -180,7 +180,7 @@ export async function creditWorkerKycWelcomeBonus(workerId: string): Promise<{ c
 
     return { credited: true, amount: rewardAmount };
   } catch (err) {
-    console.error('[Wallet Engine] Error crediting worker KYC welcome bonus:', err);
+    console.error('[Wallet Engine] Error crediting Partners KYC welcome bonus:', err);
     return { credited: false };
   }
 }
@@ -278,15 +278,15 @@ export async function creditCustomerReferralWelcomeBonus(customerId: string): Pr
  *   and referee customer must have >= min_bookings_to_qualify (default 1).
  *   Rewards (both referee welcome bonus and referrer bonus) deposit into wallets
  *   after the referee completes their required order(s).
- * - Worker / Partners Referral: Criteria (min_referrer_bookings & min_bookings_to_qualify)
+ * - Partners / Partners Referral: Criteria (min_referrer_bookings & min_bookings_to_qualify)
  *   are decided by Admin through the Admin Panel. Rewards deposit into wallets
- *   after the referee worker completes their required jobs.
+ *   after the referee Partners completes their required jobs.
  */
 export async function processBookingCompletionReferrals(bookingId: string): Promise<void> {
   try {
     const { data: booking, error: bErr } = await supabaseAdmin
       .from('bookings')
-      .select('id, customer_id, worker_id, status')
+      .select('id, customer_id, Partners_id, status')
       .eq('id', bookingId)
       .single();
 
@@ -515,195 +515,195 @@ export async function processBookingCompletionReferrals(bookingId: string): Prom
     }
 
     // =============================================================
-    // 2. Partners / WORKER REFERRAL PROCESSING
+    // 2. Partners / Partners REFERRAL PROCESSING
     // =============================================================
-    if (booking.worker_id) {
-      const workerId = booking.worker_id;
+    if (booking.Partners_id) {
+      const PartnersId = booking.Partners_id;
 
-      // 2A. Check if this worker was REFERRED by someone (Partners Referee)
-      const { data: workerRefereeRecord } = await supabaseAdmin
+      // 2A. Check if this Partners was REFERRED by someone (Partners Referee)
+      const { data: PartnersRefereeRecord } = await supabaseAdmin
         .from('referrals')
         .select('id, referrer_id, referral_code, reward_amount, referee_reward_amount, status, referee_rewarded_at, rewarded_at')
-        .eq('referred_user_id', workerId)
-        .eq('role', 'worker')
+        .eq('referred_user_id', PartnersId)
+        .eq('role', 'Partners')
         .maybeSingle();
 
-      if (workerRefereeRecord) {
-        const { data: workerSettings } = await supabaseAdmin
+      if (PartnersRefereeRecord) {
+        const { data: PartnersSettings } = await supabaseAdmin
           .from('referral_settings')
           .select('referrer_reward, referee_reward, min_bookings_to_qualify, min_referrer_bookings')
-          .eq('role', 'worker')
+          .eq('role', 'Partners')
           .eq('active', true)
           .maybeSingle();
 
-        const minWorkerJobs = workerSettings?.min_bookings_to_qualify ?? 5;
-        const minReferrerJobs = workerSettings?.min_referrer_bookings ?? 1;
-        const PartnersReferrerReward = Number(workerRefereeRecord.reward_amount || workerSettings?.referrer_reward || 100);
-        const PartnersRefereeReward = Number(workerRefereeRecord.referee_reward_amount || workerSettings?.referee_reward || 100);
+        const minPartnersJobs = PartnersSettings?.min_bookings_to_qualify ?? 5;
+        const minReferrerJobs = PartnersSettings?.min_referrer_bookings ?? 1;
+        const PartnersReferrerReward = Number(PartnersRefereeRecord.reward_amount || PartnersSettings?.referrer_reward || 100);
+        const PartnersRefereeReward = Number(PartnersRefereeRecord.referee_reward_amount || PartnersSettings?.referee_reward || 100);
 
         // Count referee Partners's completed jobs
-        const { count: workerCompletedCount } = await supabaseAdmin
+        const { count: PartnersCompletedCount } = await supabaseAdmin
           .from('bookings')
           .select('id', { count: 'exact', head: true })
-          .eq('worker_id', workerId)
+          .eq('Partners_id', PartnersId)
           .eq('status', 'COMPLETED');
 
-        if ((workerCompletedCount || 0) >= minWorkerJobs) {
+        if ((PartnersCompletedCount || 0) >= minPartnersJobs) {
           // Count referrer Partners's completed jobs
           const { count: referrerPartnersCompletedCount } = await supabaseAdmin
             .from('bookings')
             .select('id', { count: 'exact', head: true })
-            .eq('worker_id', workerRefereeRecord.referrer_id)
+            .eq('Partners_id', PartnersRefereeRecord.referrer_id)
             .eq('status', 'COMPLETED');
 
           // 1. Credit Referee Partners Sign-in Bonus if not already credited
-          if (!workerRefereeRecord.referee_rewarded_at && PartnersRefereeReward > 0) {
-            await createWallet(workerId);
+          if (!PartnersRefereeRecord.referee_rewarded_at && PartnersRefereeReward > 0) {
+            await createWallet(PartnersId);
             const { data: wWallet } = await supabaseAdmin
-              .from('worker_wallets')
+              .from('Partners_wallets')
               .select('balance')
-              .eq('worker_id', workerId)
+              .eq('Partners_id', PartnersId)
               .maybeSingle();
 
             const prevBal = Number(wWallet?.balance || 0);
             const newBal = prevBal + PartnersRefereeReward;
 
             await supabaseAdmin
-              .from('worker_wallets')
+              .from('Partners_wallets')
               .update({ balance: newBal, updated_at: new Date().toISOString() })
-              .eq('worker_id', workerId);
+              .eq('Partners_id', PartnersId);
 
             await supabaseAdmin.from('wallet_transactions').insert({
-              worker_id: workerId,
+              Partners_id: PartnersId,
               type: 'CREDIT',
               amount: PartnersRefereeReward,
               balance_before: prevBal,
               balance_after: newBal,
-              description: `Partners Sign-up Bonus - Completed ${minWorkerJobs} Jobs (Code: ${workerRefereeRecord.referral_code})`
+              description: `Partners Sign-up Bonus - Completed ${minPartnersJobs} Jobs (Code: ${PartnersRefereeRecord.referral_code})`
             });
 
             await supabaseAdmin
               .from('referrals')
               .update({ referee_rewarded_at: new Date().toISOString() })
-              .eq('id', workerRefereeRecord.id);
+              .eq('id', PartnersRefereeRecord.id);
 
             await dispatchNotification({
-              userId: workerId,
+              userId: PartnersId,
               type: 'REFERRAL_REWARDED',
               title: '🎁 Partners Sign-up Bonus Credited!',
-              body: `Congratulations on completing ${minWorkerJobs} jobs! Your ₹${PartnersRefereeReward} welcome sign-up bonus has been deposited to your Partners wallet.`,
-              data: { referral_id: workerRefereeRecord.id, amount: PartnersRefereeReward.toString() }
+              body: `Congratulations on completing ${minPartnersJobs} jobs! Your ₹${PartnersRefereeReward} welcome sign-up bonus has been deposited to your Partners wallet.`,
+              data: { referral_id: PartnersRefereeRecord.id, amount: PartnersRefereeReward.toString() }
             });
           }
 
           // 2. Credit Referrer Partners Reward if Referrer has >= min_referrer_bookings
           const isReferrerPartnersEligible = (referrerPartnersCompletedCount || 0) >= minReferrerJobs;
-          if (isReferrerPartnersEligible && !workerRefereeRecord.rewarded_at && PartnersReferrerReward > 0) {
-            await createWallet(workerRefereeRecord.referrer_id);
+          if (isReferrerPartnersEligible && !PartnersRefereeRecord.rewarded_at && PartnersReferrerReward > 0) {
+            await createWallet(PartnersRefereeRecord.referrer_id);
             const { data: refCapWallet } = await supabaseAdmin
-              .from('worker_wallets')
+              .from('Partners_wallets')
               .select('balance')
-              .eq('worker_id', workerRefereeRecord.referrer_id)
+              .eq('Partners_id', PartnersRefereeRecord.referrer_id)
               .maybeSingle();
 
             const prevBal = Number(refCapWallet?.balance || 0);
             const newBal = prevBal + PartnersReferrerReward;
 
             await supabaseAdmin
-              .from('worker_wallets')
+              .from('Partners_wallets')
               .update({ balance: newBal, updated_at: new Date().toISOString() })
-              .eq('worker_id', workerRefereeRecord.referrer_id);
+              .eq('Partners_id', PartnersRefereeRecord.referrer_id);
 
             await supabaseAdmin.from('wallet_transactions').insert({
-              worker_id: workerRefereeRecord.referrer_id,
+              Partners_id: PartnersRefereeRecord.referrer_id,
               type: 'CREDIT',
               amount: PartnersReferrerReward,
               balance_before: prevBal,
               balance_after: newBal,
-              description: `Partners Recruitment Reward - Referred Partners completed ${minWorkerJobs} jobs (Code: ${workerRefereeRecord.referral_code})`
+              description: `Partners Recruitment Reward - Referred Partners completed ${minPartnersJobs} jobs (Code: ${PartnersRefereeRecord.referral_code})`
             });
 
             await supabaseAdmin
               .from('referrals')
               .update({ status: 'REWARDED', rewarded_at: new Date().toISOString() })
-              .eq('id', workerRefereeRecord.id);
+              .eq('id', PartnersRefereeRecord.id);
 
             await dispatchNotification({
-              userId: workerRefereeRecord.referrer_id,
+              userId: PartnersRefereeRecord.referrer_id,
               type: 'REFERRAL_REWARDED',
               title: '🎉 Partners Referral Reward Deposited!',
-              body: `Your recruited Partners has completed ${minWorkerJobs} jobs! Your reward of ₹${PartnersReferrerReward} has been credited to your Partners wallet.`,
-              data: { referral_id: workerRefereeRecord.id, amount: PartnersReferrerReward.toString() }
+              body: `Your recruited Partners has completed ${minPartnersJobs} jobs! Your reward of ₹${PartnersReferrerReward} has been credited to your Partners wallet.`,
+              data: { referral_id: PartnersRefereeRecord.id, amount: PartnersReferrerReward.toString() }
             });
-          } else if (!isReferrerPartnersEligible && workerRefereeRecord.status !== 'REWARDED') {
+          } else if (!isReferrerPartnersEligible && PartnersRefereeRecord.status !== 'REWARDED') {
             await supabaseAdmin
               .from('referrals')
               .update({ status: 'QUALIFIED' })
-              .eq('id', workerRefereeRecord.id);
+              .eq('id', PartnersRefereeRecord.id);
 
             await dispatchNotification({
-              userId: workerRefereeRecord.referrer_id,
+              userId: PartnersRefereeRecord.referrer_id,
               type: 'REFERRAL_QUALIFIED',
               title: '⏳ Unlock Your Partners Referral Reward!',
-              body: `Your recruited Partners has completed ${minWorkerJobs} jobs! Complete at least ${minReferrerJobs} jobs to unlock your ₹${PartnersReferrerReward} recruitment bonus.`,
-              data: { referral_id: workerRefereeRecord.id }
+              body: `Your recruited Partners has completed ${minPartnersJobs} jobs! Complete at least ${minReferrerJobs} jobs to unlock your ₹${PartnersReferrerReward} recruitment bonus.`,
+              data: { referral_id: PartnersRefereeRecord.id }
             });
           }
         }
       }
 
-      // 2B. Check if this worker is a REFERRER Partners with pending referrals
+      // 2B. Check if this Partners is a REFERRER Partners with pending referrals
       const { data: pendingPartnersReferrals } = await supabaseAdmin
         .from('referrals')
         .select('id, referred_user_id, referral_code, reward_amount, status, rewarded_at')
-        .eq('referrer_id', workerId)
-        .eq('role', 'worker')
+        .eq('referrer_id', PartnersId)
+        .eq('role', 'Partners')
         .is('rewarded_at', null);
 
       if (pendingPartnersReferrals && pendingPartnersReferrals.length > 0) {
-        const { data: workerSettings } = await supabaseAdmin
+        const { data: PartnersSettings } = await supabaseAdmin
           .from('referral_settings')
           .select('referrer_reward, min_bookings_to_qualify, min_referrer_bookings')
-          .eq('role', 'worker')
+          .eq('role', 'Partners')
           .eq('active', true)
           .maybeSingle();
 
-        const minWorkerJobs = workerSettings?.min_bookings_to_qualify ?? 5;
-        const minReferrerJobs = workerSettings?.min_referrer_bookings ?? 1;
+        const minPartnersJobs = PartnersSettings?.min_bookings_to_qualify ?? 5;
+        const minReferrerJobs = PartnersSettings?.min_referrer_bookings ?? 1;
 
-        const { count: currentWorkerCompleted } = await supabaseAdmin
+        const { count: currentPartnersCompleted } = await supabaseAdmin
           .from('bookings')
           .select('id', { count: 'exact', head: true })
-          .eq('worker_id', workerId)
+          .eq('Partners_id', PartnersId)
           .eq('status', 'COMPLETED');
 
-        if ((currentWorkerCompleted || 0) >= minReferrerJobs) {
+        if ((currentPartnersCompleted || 0) >= minReferrerJobs) {
           for (const ref of pendingPartnersReferrals) {
             const { count: refCapOrders } = await supabaseAdmin
               .from('bookings')
               .select('id', { count: 'exact', head: true })
-              .eq('worker_id', ref.referred_user_id)
+              .eq('Partners_id', ref.referred_user_id)
               .eq('status', 'COMPLETED');
 
-            if ((refCapOrders || 0) >= minWorkerJobs) {
-              const rewardAmt = Number(ref.reward_amount || workerSettings?.referrer_reward || 100);
-              await createWallet(workerId);
+            if ((refCapOrders || 0) >= minPartnersJobs) {
+              const rewardAmt = Number(ref.reward_amount || PartnersSettings?.referrer_reward || 100);
+              await createWallet(PartnersId);
               const { data: wWallet } = await supabaseAdmin
-                .from('worker_wallets')
+                .from('Partners_wallets')
                 .select('balance')
-                .eq('worker_id', workerId)
+                .eq('Partners_id', PartnersId)
                 .maybeSingle();
 
               const prevBal = Number(wWallet?.balance || 0);
               const newBal = prevBal + rewardAmt;
 
               await supabaseAdmin
-                .from('worker_wallets')
+                .from('Partners_wallets')
                 .update({ balance: newBal, updated_at: new Date().toISOString() })
-                .eq('worker_id', workerId);
+                .eq('Partners_id', PartnersId);
 
               await supabaseAdmin.from('wallet_transactions').insert({
-                worker_id: workerId,
+                Partners_id: PartnersId,
                 type: 'CREDIT',
                 amount: rewardAmt,
                 balance_before: prevBal,
@@ -717,7 +717,7 @@ export async function processBookingCompletionReferrals(bookingId: string): Prom
                 .eq('id', ref.id);
 
               await dispatchNotification({
-                userId: workerId,
+                userId: PartnersId,
                 type: 'REFERRAL_REWARDED',
                 title: '🎉 Partners Referral Reward Unlocked!',
                 body: `You completed your required jobs! Your ₹${rewardAmt} recruitment reward has been deposited into your Partners wallet.`,

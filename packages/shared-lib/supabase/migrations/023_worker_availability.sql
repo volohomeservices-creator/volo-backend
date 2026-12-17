@@ -1,8 +1,8 @@
--- Migration 023: Create worker availability and profiles schema.
+-- Migration 023: Create Partners availability and profiles schema.
 
--- 1. Create worker_profiles table
-CREATE TABLE IF NOT EXISTS worker_profiles (
-  worker_id   UUID PRIMARY KEY REFERENCES workers(id) ON DELETE CASCADE,
+-- 1. Create Partners_profiles table
+CREATE TABLE IF NOT EXISTS Partners_profiles (
+  Partners_id   UUID PRIMARY KEY REFERENCES Partnerss(id) ON DELETE CASCADE,
   address     TEXT,
   city        TEXT NOT NULL,
   state       TEXT NOT NULL,
@@ -14,9 +14,9 @@ CREATE TABLE IF NOT EXISTS worker_profiles (
   updated_at  TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 2. Create worker_availability table
-CREATE TABLE IF NOT EXISTS worker_availability (
-  worker_id         UUID PRIMARY KEY REFERENCES workers(id) ON DELETE CASCADE,
+-- 2. Create Partners_availability table
+CREATE TABLE IF NOT EXISTS Partners_availability (
+  Partners_id         UUID PRIMARY KEY REFERENCES Partnerss(id) ON DELETE CASCADE,
   working_days      TEXT[] DEFAULT '{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}'::TEXT[],
   start_time        TIME DEFAULT '09:00:00',
   end_time          TIME DEFAULT '18:00:00',
@@ -26,35 +26,35 @@ CREATE TABLE IF NOT EXISTS worker_availability (
   updated_at        TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 3. Trigger to automatically provision profiles and availability on worker creation
-CREATE OR REPLACE FUNCTION handle_new_worker_profile()
+-- 3. Trigger to automatically provision profiles and availability on Partners creation
+CREATE OR REPLACE FUNCTION handle_new_Partners_profile()
 RETURNS TRIGGER AS $$
 BEGIN
-  INSERT INTO worker_profiles (worker_id, city, state)
+  INSERT INTO Partners_profiles (Partners_id, city, state)
   VALUES (NEW.id, 'Bangalore', 'Karnataka')
-  ON CONFLICT (worker_id) DO NOTHING;
+  ON CONFLICT (Partners_id) DO NOTHING;
 
-  INSERT INTO worker_availability (worker_id)
+  INSERT INTO Partners_availability (Partners_id)
   VALUES (NEW.id)
-  ON CONFLICT (worker_id) DO NOTHING;
+  ON CONFLICT (Partners_id) DO NOTHING;
 
   RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS trg_create_worker_profile ON workers;
-CREATE TRIGGER trg_create_worker_profile
-  AFTER INSERT ON workers
+DROP TRIGGER IF EXISTS trg_create_Partners_profile ON Partnerss;
+CREATE TRIGGER trg_create_Partners_profile
+  AFTER INSERT ON Partnerss
   FOR EACH ROW
-  EXECUTE FUNCTION handle_new_worker_profile();
+  EXECUTE FUNCTION handle_new_Partners_profile();
 
--- Backfill profiles and availability configurations for existing workers
-INSERT INTO worker_profiles (worker_id, city, state)
+-- Backfill profiles and availability configurations for existing Partnerss
+INSERT INTO Partners_profiles (Partners_id, city, state)
 SELECT id, 'Bangalore', 'Karnataka'
-FROM workers
-ON CONFLICT (worker_id) DO NOTHING;
+FROM Partnerss
+ON CONFLICT (Partners_id) DO NOTHING;
 
-INSERT INTO worker_availability (worker_id)
+INSERT INTO Partners_availability (Partners_id)
 SELECT id
-FROM workers
-ON CONFLICT (worker_id) DO NOTHING;
+FROM Partnerss
+ON CONFLICT (Partners_id) DO NOTHING;

@@ -4,13 +4,13 @@ import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
 import { supabaseAdmin as supabaseAdminOriginal } from '@/lib/supabase-server';
 const supabaseAdmin: any = supabaseAdminOriginal;
-import { getManualAssignmentCandidates } from '@/lib/worker-ranking';
+import { getManualAssignmentCandidates } from '@/lib/Partners-ranking';
 import { createManualAssignmentOffer } from '@/lib/manual-assignment';
 
 export async function GET(request: Request) {
   try {
     const session = await requireRole(request, 'admin');
-    
+
     const { searchParams } = new URL(request.url);
     const bookingId = searchParams.get('bookingId');
 
@@ -20,14 +20,14 @@ export async function GET(request: Request) {
       .select(`
         id,
         booking_id,
-        worker_id,
+        Partners_id,
         assigned_by,
         status,
         notes,
         expires_at,
         created_at,
         updated_at,
-        workers (
+        Partnerss (
           users (
             full_name,
             phone
@@ -79,8 +79,8 @@ export async function GET(request: Request) {
     const expiredOffers = historyItems.filter(h => h.status === 'EXPIRED').map((h: any) => ({
       id: h.id,
       bookingId: h.booking_id,
-      workerName: h.workers?.users?.full_name || 'Worker',
-      workerPhone: h.workers?.users?.phone || '',
+      PartnersName: h.Partnerss?.users?.full_name || 'Partners',
+      PartnersPhone: h.Partnerss?.users?.phone || '',
       assignedByName: h.assigned_by_user?.full_name || 'Admin',
       expiredAt: h.expires_at || h.updated_at,
       notes: h.notes
@@ -102,20 +102,20 @@ export async function GET(request: Request) {
       .eq('booking_id', bookingId)
       .single();
 
-    // Fetch worker rejections for this booking to map rejection reason notes
+    // Fetch Partners rejections for this booking to map rejection reason notes
     const { data: rejections } = await supabaseAdmin
-      .from('worker_job_rejections')
-      .select('worker_id, reason')
+      .from('Partners_job_rejections')
+      .select('Partners_id, reason')
       .eq('booking_id', bookingId);
 
     // 3. Filter history for this specific booking
     const specificHistory = historyItems.filter(h => h.booking_id === bookingId).map((h: any) => {
-      const rej = ((rejections || []) as any[]).find(r => r.worker_id === h.worker_id);
+      const rej = ((rejections || []) as any[]).find(r => r.Partners_id === h.Partners_id);
       return {
         id: h.id,
-        workerId: h.worker_id,
-        workerName: h.workers?.users?.full_name || 'Worker',
-        workerPhone: h.workers?.users?.phone || '',
+        PartnersId: h.Partners_id,
+        PartnersName: h.Partnerss?.users?.full_name || 'Partners',
+        PartnersPhone: h.Partnerss?.users?.phone || '',
         status: h.status,
         notes: h.notes,
         rejectionReason: rej ? rej.reason : null,
@@ -124,7 +124,7 @@ export async function GET(request: Request) {
       };
     });
 
-    // 4. Get Ranked Candidate Workers
+    // 4. Get Ranked Candidate Partnerss
     const candidates = await getManualAssignmentCandidates(bookingId);
 
     return NextResponse.json({
@@ -150,15 +150,15 @@ export async function POST(request: Request) {
     const session = await requireRole(request, 'admin');
     const { data: body, errorResponse } = await validateBody(request, z.any());
     if (errorResponse) return errorResponse;
-    const { bookingId, workerId, notes } = body;
+    const { bookingId, PartnersId, notes } = body;
 
-    if (!bookingId || !workerId) {
-      return NextResponse.json({ error: 'Missing required parameters bookingId or workerId' }, { status: 400 });
+    if (!bookingId || !PartnersId) {
+      return NextResponse.json({ error: 'Missing required parameters bookingId or PartnersId' }, { status: 400 });
     }
 
     const offerId = await createManualAssignmentOffer(
       bookingId,
-      workerId,
+      PartnersId,
       session.user_id,
       notes
     );

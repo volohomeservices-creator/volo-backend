@@ -10,7 +10,7 @@ function generateCode(name: string): string {
 
 export async function GET(request: Request) {
   try {
-    const session = await requireRole(request, 'worker');
+    const session = await requireRole(request, 'Partners');
     const userId = session.user_id;
 
     // 1. Get or create referral code
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
       .from('referral_codes')
       .select('*')
       .eq('user_id', userId)
-      .eq('role', 'worker')
+      .eq('role', 'Partners')
       .single();
 
     if (!codeRow) {
@@ -31,7 +31,7 @@ export async function GET(request: Request) {
       const code = generateCode(user?.full_name || 'WRK');
       const { data: newCode } = await supabaseAdmin
         .from('referral_codes')
-        .insert({ user_id: userId, referral_code: code, role: 'worker' })
+        .insert({ user_id: userId, referral_code: code, role: 'Partners' })
         .select()
         .single();
       codeRow = newCode;
@@ -42,7 +42,7 @@ export async function GET(request: Request) {
       .from('referrals')
       .select('id, status, reward_amount, created_at')
       .eq('referrer_id', userId)
-      .eq('role', 'worker')
+      .eq('role', 'Partners')
       .order('created_at', { ascending: false });
 
     const successCount = (referrals || []).filter(r => r.status === 'REWARDED').length;
@@ -58,15 +58,15 @@ export async function GET(request: Request) {
     const { data: settings } = await supabaseAdmin
       .from('referral_settings')
       .select('referrer_reward, referee_reward, min_bookings_to_qualify, min_referrer_bookings')
-      .eq('role', 'worker')
+      .eq('role', 'Partners')
       .eq('active', true)
       .maybeSingle();
 
-    // 4. Check worker's completed jobs to determine eligibility
+    // 4. Check Partners's completed jobs to determine eligibility
     const { count: completedJobs } = await supabaseAdmin
       .from('bookings')
       .select('id', { count: 'exact', head: true })
-      .eq('worker_id', userId)
+      .eq('Partners_id', userId)
       .eq('status', 'COMPLETED');
 
     const minReferrerJobs = settings?.min_referrer_bookings ?? 1;

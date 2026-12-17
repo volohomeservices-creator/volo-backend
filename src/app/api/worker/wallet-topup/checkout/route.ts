@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 export const dynamic = 'force-dynamic';
 
 /**
- * GET /api/worker/wallet-topup/checkout
+ * GET /api/Partners/wallet-topup/checkout
  * Renders a self-contained Razorpay checkout page for Partner wallet top-up.
  * Used by both mobile (WebView) and web (popup/redirect).
  */
@@ -153,7 +153,7 @@ export async function GET(request: NextRequest) {
           hideSpinner();
           statusEl.className = 'status-msg status-info';
           statusEl.innerText = 'Verifying payment...';
-          fetch('/api/worker/wallet-topup/verify', {
+          fetch('/api/Partners/wallet-topup/verify', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(response)

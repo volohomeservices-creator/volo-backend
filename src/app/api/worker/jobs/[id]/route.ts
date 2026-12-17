@@ -8,8 +8,8 @@ export async function GET(
 ) {
   const cacheHeaders = { 'Cache-Control': 'no-store, max-age=0, must-revalidate' };
   try {
-    const session = await requireRole(request, 'worker');
-    const workerId = session.user_id;
+    const session = await requireRole(request, 'Partners');
+    const PartnersId = session.user_id;
     const { id } = await params;
 
     const { data: booking, error } = await supabaseAdmin
@@ -22,8 +22,8 @@ export async function GET(
       return NextResponse.json({ error: 'Job not found' }, { status: 404, headers: cacheHeaders });
     }
 
-    // Security: Check that the worker is allowed to view this job (either assigned, accepted, in progress, or unassigned broadcasted)
-    if (booking.worker_id !== null && booking.worker_id !== workerId) {
+    // Security: Check that the Partners is allowed to view this job (either assigned, accepted, in progress, or unassigned broadcasted)
+    if (booking.Partners_id !== null && booking.Partners_id !== PartnersId) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403, headers: cacheHeaders });
     }
 

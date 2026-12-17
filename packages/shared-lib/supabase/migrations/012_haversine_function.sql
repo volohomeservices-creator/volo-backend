@@ -1,18 +1,18 @@
 -- Pure SQL Haversine — NO Google Maps API call.
--- Returns all ONLINE + KYC-approved workers within radius_km,
+-- Returns all ONLINE + KYC-approved Partnerss within radius_km,
 -- ordered by distance ascending.
 
-CREATE OR REPLACE FUNCTION find_nearby_workers(
+CREATE OR REPLACE FUNCTION find_nearby_Partnerss(
   p_lat     DOUBLE PRECISION,
   p_lng     DOUBLE PRECISION,
   radius_km DOUBLE PRECISION DEFAULT 10
 )
 RETURNS TABLE (
-  worker_id   UUID,
+  Partners_id   UUID,
   distance_km DOUBLE PRECISION
 ) LANGUAGE sql STABLE AS $$
   SELECT
-    w.id AS worker_id,
+    w.id AS Partners_id,
     (
       6371 * acos(
         LEAST(1.0,
@@ -22,7 +22,7 @@ RETURNS TABLE (
         )
       )
     ) AS distance_km
-  FROM workers w
+  FROM Partnerss w
   WHERE
     w.status = 'ONLINE'
     AND w.kyc_status = 'APPROVED'

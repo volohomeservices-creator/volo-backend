@@ -1,7 +1,7 @@
 CREATE TABLE users (
   id            UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   supabase_uid  UUID UNIQUE NOT NULL,
-  role          TEXT NOT NULL CHECK (role IN ('customer','worker','admin')),
+  role          TEXT NOT NULL CHECK (role IN ('customer','Partners','admin')),
   full_name     TEXT,
   phone         TEXT UNIQUE NOT NULL,
   email         TEXT UNIQUE,

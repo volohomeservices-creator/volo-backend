@@ -1,4 +1,4 @@
-import { workerProfileUpdateSchema } from '@/lib/schemas';
+import { PartnersProfileUpdateSchema } from '@/lib/schemas';
 import { validateBody } from '@/lib/zod-validator';
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
@@ -27,48 +27,48 @@ function getCompletionPercentage(user: any, profile: any) {
 export async function GET(request: Request) {
   const cacheHeaders = { 'Cache-Control': 'no-store, max-age=0, must-revalidate' };
   try {
-    const session = await requireRole(request, 'worker');
-    const workerId = session.user_id;
+    const session = await requireRole(request, 'Partners');
+    const PartnersId = session.user_id;
 
     // Fetch user details
     const { data: user, error: userErr } = await supabaseAdmin
       .from('users')
       .select('full_name, phone, email, avatar_url')
-      .eq('id', workerId)
+      .eq('id', PartnersId)
       .single();
 
     if (userErr || !user) {
       return NextResponse.json({ error: 'User not found' }, { status: 404, headers: cacheHeaders });
     }
 
-    // Fetch workers details (dob, worker_id_code, kyc_status, rating, status, service_category_ids, selfie_url)
-    const [workerRes, reviewsRes] = await Promise.all([
+    // Fetch Partnerss details (dob, Partners_id_code, kyc_status, rating, status, service_category_ids, selfie_url)
+    const [PartnersRes, reviewsRes] = await Promise.all([
       supabaseAdmin
-        .from('workers')
-        .select('dob, worker_id_code, kyc_status, rating, status, service_category_ids, selfie_url')
-        .eq('id', workerId)
+        .from('Partnerss')
+        .select('dob, Partners_id_code, kyc_status, rating, status, service_category_ids, selfie_url')
+        .eq('id', PartnersId)
         .single(),
       supabaseAdmin
         .from('reviews')
         .select('id', { count: 'exact', head: true })
-        .eq('worker_id', workerId)
+        .eq('Partners_id', PartnersId)
     ]);
 
-    const worker = workerRes.data;
+    const Partners = PartnersRes.data;
     const reviewsCount = reviewsRes.count ?? 0;
 
     // Fetch profile details
     let { data: profile } = await supabaseAdmin
-      .from('worker_profiles')
+      .from('Partners_profiles')
       .select('*')
-      .eq('worker_id', workerId)
+      .eq('Partners_id', PartnersId)
       .maybeSingle();
 
     // Auto-provision if missing
     if (!profile) {
       const { data: newProfile } = await supabaseAdmin
-        .from('worker_profiles')
-        .insert({ worker_id: workerId, city: 'Hyderabad', state: 'Telangana' })
+        .from('Partners_profiles')
+        .insert({ Partners_id: PartnersId, city: 'Hyderabad', state: 'Telangana' })
         .select()
         .single();
       profile = newProfile || {};
@@ -76,20 +76,20 @@ export async function GET(request: Request) {
 
     // Resolve service category names
     let categoryNames: string[] = [];
-    if (worker?.service_category_ids && worker.service_category_ids.length > 0) {
+    if (Partners?.service_category_ids && Partners.service_category_ids.length > 0) {
       const { data: catRows } = await supabaseAdmin
         .from('service_categories')
         .select('name')
-        .in('id', worker.service_category_ids);
+        .in('id', Partners.service_category_ids);
       categoryNames = (catRows || []).map((c: any) => c.name);
     }
 
     // Generate signed URL for selfie if present
     let selfieSignedUrl = null;
-    if (worker?.selfie_url) {
+    if (Partners?.selfie_url) {
       const { data: signData } = await supabaseAdmin.storage
         .from('kyc-docs')
-        .createSignedUrl(worker.selfie_url, 3600);
+        .createSignedUrl(Partners.selfie_url, 3600);
       selfieSignedUrl = signData?.signedUrl || null;
     }
 
@@ -106,19 +106,19 @@ export async function GET(request: Request) {
       languages: profile.languages || [],
       bio: profile.bio || '',
       profileCompletion: getCompletionPercentage(user, profile),
-      dob: worker?.dob || '',
-      worker_id_code: worker?.worker_id_code || '',
-      kyc_status: worker?.kyc_status || 'PENDING',
-      status: worker?.status || 'OFFLINE',
-      rating: Number(worker?.rating ?? 5.0),
+      dob: Partners?.dob || '',
+      Partners_id_code: Partners?.Partners_id_code || '',
+      kyc_status: Partners?.kyc_status || 'PENDING',
+      status: Partners?.status || 'OFFLINE',
+      rating: Number(Partners?.rating ?? 5.0),
       reviews_count: reviewsCount,
       service_categories: categoryNames,
-      service_category_ids: worker?.service_category_ids || [],
-      selfie_url: selfieSignedUrl || worker?.selfie_url || null,
+      service_category_ids: Partners?.service_category_ids || [],
+      selfie_url: selfieSignedUrl || Partners?.selfie_url || null,
       photo_url: selfieSignedUrl || user.avatar_url || null
     }, { headers: cacheHeaders });
   } catch (error: any) {
-    console.error('Error fetching worker profile:', error.message || error);
+    console.error('Error fetching Partners profile:', error.message || error);
     return NextResponse.json(
       { error: error.message || 'Internal server error' },
       { status: error.status || 500, headers: cacheHeaders }
@@ -128,9 +128,9 @@ export async function GET(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const session = await requireRole(request, 'worker');
-    const workerId = session.user_id;
-    const validation = await validateBody(request, workerProfileUpdateSchema);
+    const session = await requireRole(request, 'Partners');
+    const PartnersId = session.user_id;
+    const validation = await validateBody(request, PartnersProfileUpdateSchema);
     if (!validation.success) return validation.errorResponse;
     const body = validation.data;
 
@@ -157,7 +157,7 @@ export async function PATCH(request: Request) {
         ...(avatar_url !== undefined && { avatar_url }),
         updated_at: new Date().toISOString()
       })
-      .eq('id', workerId);
+      .eq('id', PartnersId);
 
     if (userErr) {
       if (userErr.code === '23505' || userErr.message?.includes('users_email_key')) {
@@ -166,31 +166,31 @@ export async function PATCH(request: Request) {
       throw userErr;
     }
 
-    // 2. Update worker fields (dob, worker_id_code)
+    // 2. Update Partners fields (dob, Partners_id_code)
     if (dob || full_name) {
       const updateData: any = {};
       if (dob) updateData.dob = dob;
 
-      // Generate worker_id_code if not already set (format: VT{Trade}{1001})
-      const { data: currentWorker } = await supabaseAdmin
-        .from('workers')
-        .select('worker_id_code, service_category_ids')
-        .eq('id', workerId)
+      // Generate Partners_id_code if not already set (format: VT{Trade}{1001})
+      const { data: currentPartners } = await supabaseAdmin
+        .from('Partnerss')
+        .select('Partners_id_code, service_category_ids')
+        .eq('id', PartnersId)
         .single();
 
-      if (!currentWorker?.worker_id_code) {
+      if (!currentPartners?.Partners_id_code) {
         const { data: wp } = await supabaseAdmin
-          .from('worker_profiles')
+          .from('Partners_profiles')
           .select('skills')
-          .eq('worker_id', workerId)
+          .eq('Partners_id', PartnersId)
           .maybeSingle();
 
         let categoryNames: string[] = [];
-        if (currentWorker?.service_category_ids && currentWorker.service_category_ids.length > 0) {
+        if (currentPartners?.service_category_ids && currentPartners.service_category_ids.length > 0) {
           const { data: catRows } = await supabaseAdmin
             .from('service_categories')
             .select('name')
-            .in('id', currentWorker.service_category_ids);
+            .in('id', currentPartners.service_category_ids);
           categoryNames = (catRows || []).map((c: any) => c.name);
         }
 
@@ -199,15 +199,15 @@ export async function PATCH(request: Request) {
           wp?.skills || [],
           categoryNames
         );
-        updateData.worker_id_code = candidateCode;
+        updateData.Partners_id_code = candidateCode;
       }
 
       if (Object.keys(updateData).length > 0) {
-        const { error: workerErr } = await supabaseAdmin
-          .from('workers')
+        const { error: PartnersErr } = await supabaseAdmin
+          .from('Partnerss')
           .update(updateData)
-          .eq('id', workerId);
-        if (workerErr) throw workerErr;
+          .eq('id', PartnersId);
+        if (PartnersErr) throw PartnersErr;
       }
     }
 
@@ -216,9 +216,9 @@ export async function PATCH(request: Request) {
     const targetState = state || 'Karnataka';
 
     const { error: profileErr } = await supabaseAdmin
-      .from('worker_profiles')
+      .from('Partners_profiles')
       .upsert({
-        worker_id: workerId,
+        Partners_id: PartnersId,
         address,
         city: targetCity,
         state: targetState,
@@ -231,7 +231,7 @@ export async function PATCH(request: Request) {
 
     if (profileErr) throw profileErr;
 
-    // Geocode coordinates and update the workers table
+    // Geocode coordinates and update the Partnerss table
     try {
       const fullAddress = `${address || ''}, ${targetCity}, ${targetState}`;
       const geocodeResult = await geocodeAddress(fullAddress, targetCity, targetState);
@@ -245,27 +245,27 @@ export async function PATCH(request: Request) {
 
       if (resolvedLat !== null && resolvedLng !== null) {
         await supabaseAdmin
-          .from('workers')
+          .from('Partnerss')
           .update({
             current_lat: resolvedLat,
             current_lng: resolvedLng
           })
-          .eq('id', workerId);
+          .eq('id', PartnersId);
       }
     } catch (geoErr) {
       console.error('Error auto-geocoding address on profile patch:', geoErr);
     }
 
     // 4. Recalculate completion percentage
-    const { data: user } = await supabaseAdmin.from('users').select('*').eq('id', workerId).single();
-    const { data: profile } = await supabaseAdmin.from('worker_profiles').select('*').eq('worker_id', workerId).single();
+    const { data: user } = await supabaseAdmin.from('users').select('*').eq('id', PartnersId).single();
+    const { data: profile } = await supabaseAdmin.from('Partners_profiles').select('*').eq('Partners_id', PartnersId).single();
 
     return NextResponse.json({
       success: true,
       profileCompletion: getCompletionPercentage(user, profile)
     });
   } catch (error: any) {
-    console.error('Error updating worker profile:', error.message || error);
+    console.error('Error updating Partners profile:', error.message || error);
     return NextResponse.json(
       { error: error.message || 'Internal server error' },
       { status: error.status || 500 }
@@ -320,25 +320,25 @@ async function geocodeAddress(address: string, city?: string, state?: string): P
 
 export async function DELETE(request: Request) {
   try {
-    const session = await requireRole(request, 'worker');
-    const workerId = session.user_id;
+    const session = await requireRole(request, 'Partners');
+    const PartnersId = session.user_id;
 
-    // Fetch worker details
+    // Fetch Partners details
     const { data: user } = await supabaseAdmin
       .from('users')
       .select('id, full_name, phone, role')
-      .eq('id', workerId)
+      .eq('id', PartnersId)
       .single();
 
     if (!user) {
-      return NextResponse.json({ error: 'Worker not found' }, { status: 404 });
+      return NextResponse.json({ error: 'Partners not found' }, { status: 404 });
     }
 
     // Check if there is already a PENDING request
     const { data: existingReq } = await supabaseAdmin
       .from('account_deletion_requests')
       .select('id, status, created_at')
-      .eq('user_id', workerId)
+      .eq('user_id', PartnersId)
       .eq('status', 'PENDING')
       .maybeSingle();
 
@@ -354,10 +354,10 @@ export async function DELETE(request: Request) {
     const { data: newReq, error: insertErr } = await supabaseAdmin
       .from('account_deletion_requests')
       .insert({
-        user_id: workerId,
+        user_id: PartnersId,
         phone: user.phone,
-        role: 'worker',
-        reason: 'Worker requested account deactivation via profile settings',
+        role: 'Partners',
+        reason: 'Partners requested account deactivation via profile settings',
         requested_via: 'APP',
         status: 'PENDING'
       })
@@ -377,14 +377,14 @@ export async function DELETE(request: Request) {
         const notifInserts = admins.map((admin: any) => ({
           user_id: admin.id,
           type: 'ADMIN_BROADCAST',
-          title: '⚠️ Worker Account Deactivation Request',
-          body: `Worker/Partner ${user.full_name || user.phone} has requested account deactivation. Pending admin approval.`,
-          data: { type: 'ACCOUNT_DELETION_REQUEST', requestId: newReq?.id, role: 'worker' }
+          title: '⚠️ Partners Account Deactivation Request',
+          body: `Partners/Partner ${user.full_name || user.phone} has requested account deactivation. Pending admin approval.`,
+          data: { type: 'ACCOUNT_DELETION_REQUEST', requestId: newReq?.id, role: 'Partners' }
         }));
         await supabaseAdmin.from('notifications').insert(notifInserts);
       }
     } catch (notifErr) {
-      console.warn('Failed to notify admins of worker deactivation request:', notifErr);
+      console.warn('Failed to notify admins of Partners deactivation request:', notifErr);
     }
 
     // DO NOT deactivate the account here! Account remains active until admin approval.
@@ -394,7 +394,7 @@ export async function DELETE(request: Request) {
       message: 'Your account deactivation request has been submitted to the admin team for review. Your account remains active until approved.'
     });
   } catch (error: any) {
-    console.error('Error submitting worker deactivation request:', error.message || error);
+    console.error('Error submitting Partners deactivation request:', error.message || error);
     return NextResponse.json(
       { error: error.message || 'Internal server error' },
       { status: error.status || 500 }

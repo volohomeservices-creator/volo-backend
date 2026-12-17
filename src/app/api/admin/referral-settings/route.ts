@@ -30,7 +30,7 @@ export async function PUT(request: Request) {
     if (errorResponse) return errorResponse;
     const { role, referrer_reward, referee_reward, min_bookings_to_qualify, min_referrer_bookings, active } = body;
 
-    if (!role || !['customer', 'worker'].includes(role)) {
+    if (!role || !['customer', 'Partners'].includes(role)) {
       return NextResponse.json({ error: 'Invalid role' }, { status: 400 });
     }
 

@@ -3,7 +3,7 @@ import { requireRole } from '@/lib/auth';
 
 export async function GET(request: Request) {
   try {
-    const session = await requireRole(request, 'worker');
+    const session = await requireRole(request, 'Partners');
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { searchParams } = new URL(request.url);
@@ -14,8 +14,8 @@ export async function GET(request: Request) {
     }
 
     if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) {
-      return NextResponse.json({ 
-        error: 'Invalid IFSC format. Expected 11 characters starting with 4 letters followed by 0 (e.g. HDFC0001234)' 
+      return NextResponse.json({
+        error: 'Invalid IFSC format. Expected 11 characters starting with 4 letters followed by 0 (e.g. HDFC0001234)'
       }, { status: 400 });
     }
 
@@ -26,16 +26,16 @@ export async function GET(request: Request) {
       clearTimeout(timeoutId);
 
       if (res.status === 404) {
-        return NextResponse.json({ 
-          valid: false, 
-          error: 'IFSC code not found. Please verify with your bank passbook/cheque.' 
+        return NextResponse.json({
+          valid: false,
+          error: 'IFSC code not found. Please verify with your bank passbook/cheque.'
         }, { status: 404 });
       }
 
       if (!res.ok) {
-        return NextResponse.json({ 
-          valid: false, 
-          error: 'Could not verify IFSC code at this time.' 
+        return NextResponse.json({
+          valid: false,
+          error: 'Could not verify IFSC code at this time.'
         }, { status: 502 });
       }
 
@@ -49,9 +49,9 @@ export async function GET(request: Request) {
         state: data.STATE
       });
     } catch (fetchErr: any) {
-      return NextResponse.json({ 
-        valid: false, 
-        error: 'IFSC verification service timeout. Please try again.' 
+      return NextResponse.json({
+        valid: false,
+        error: 'IFSC verification service timeout. Please try again.'
       }, { status: 504 });
     }
   } catch (error: any) {

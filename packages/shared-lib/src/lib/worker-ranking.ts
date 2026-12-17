@@ -26,11 +26,11 @@ export async function getManualAssignmentCandidates(bookingId: string): Promise<
       .eq('key', 'search_radius_km')
       .single();
     // Default to 25km if not set, since this is manual assignment which allows wider search
-    const radiusKm = radiusData ? parseFloat(radiusData.value) : 25;
+    const radiusKm = radiusData ? parseFloat(radiusData.value) : 15;
 
-    // 3. Find nearby eligible workers using RPC
-    let { data: nearbyWorkers, error: rpcErr } = await supabaseAdmin.rpc(
-      'find_nearby_eligible_workers',
+    // 3. Find nearby eligible Partnerss using RPC
+    let { data: nearbyPartnerss, error: rpcErr } = await supabaseAdmin.rpc(
+      'find_nearby_eligible_Partnerss',
       {
         p_lat: booking.lat,
         p_lng: booking.lng,
@@ -43,14 +43,14 @@ export async function getManualAssignmentCandidates(bookingId: string): Promise<
     );
 
     if (rpcErr) {
-      console.error(`[Ranking Engine] Error calling find_nearby_eligible_workers for booking ${bookingId}:`, rpcErr);
+      console.error(`[Ranking Engine] Error calling find_nearby_eligible_Partnerss for booking ${bookingId}:`, rpcErr);
     }
 
-    // If no workers match the specific category, fall back to any category workers nearby
-    if ((rpcErr || !nearbyWorkers || nearbyWorkers.length === 0) && categoryId) {
-      console.log(`[Ranking Engine] No specific category workers found near booking ${bookingId}. Falling back to any category...`);
+    // If no Partnerss match the specific category, fall back to any category Partnerss nearby
+    if ((rpcErr || !nearbyPartnerss || nearbyPartnerss.length === 0) && categoryId) {
+      console.log(`[Ranking Engine] No specific category Partnerss found near booking ${bookingId}. Falling back to any category...`);
       const fallbackResult = await supabaseAdmin.rpc(
-        'find_nearby_eligible_workers',
+        'find_nearby_eligible_Partnerss',
         {
           p_lat: booking.lat,
           p_lng: booking.lng,
@@ -61,23 +61,23 @@ export async function getManualAssignmentCandidates(bookingId: string): Promise<
         }
       );
       if (fallbackResult.error) {
-        console.error(`[Ranking Engine] Fallback find_nearby_eligible_workers error:`, fallbackResult.error);
+        console.error(`[Ranking Engine] Fallback find_nearby_eligible_Partnerss error:`, fallbackResult.error);
       } else if (fallbackResult.data) {
-        nearbyWorkers = fallbackResult.data;
+        nearbyPartnerss = fallbackResult.data;
       }
     }
 
-    if (!nearbyWorkers || nearbyWorkers.length === 0) {
-      console.log(`[Ranking Engine] No eligible workers found near booking ${bookingId}`);
+    if (!nearbyPartnerss || nearbyPartnerss.length === 0) {
+      console.log(`[Ranking Engine] No eligible Partnerss found near booking ${bookingId}`);
       return [];
     }
 
 
-    const workerIds = nearbyWorkers.map((nw: any) => nw.worker_id);
+    const PartnersIds = nearbyPartnerss.map((nw: any) => nw.Partners_id);
 
-    // 4. Fetch worker profiles and availability
-    const { data: workerProfiles, error: fetchErr } = await supabaseAdmin
-      .from('workers')
+    // 4. Fetch Partners profiles and availability
+    const { data: PartnersProfiles, error: fetchErr } = await supabaseAdmin
+      .from('Partnerss')
       .select(`
         id,
         rating,
@@ -90,7 +90,7 @@ export async function getManualAssignmentCandidates(bookingId: string): Promise<
           phone,
           is_active
         ),
-        worker_availability (
+        Partners_availability (
           working_days,
           start_time,
           end_time,
@@ -98,33 +98,33 @@ export async function getManualAssignmentCandidates(bookingId: string): Promise<
           unavailable_dates
         )
       `)
-      .in('id', workerIds);
+      .in('id', PartnersIds);
 
-    if (fetchErr || !workerProfiles) {
-      console.error('[Ranking Engine] Error fetching worker profiles:', fetchErr);
+    if (fetchErr || !PartnersProfiles) {
+      console.error('[Ranking Engine] Error fetching Partners profiles:', fetchErr);
       return [];
     }
 
-    // 5. Fetch manual assignment history for the workers to compute acceptance rate
+    // 5. Fetch manual assignment history for the Partnerss to compute acceptance rate
     const { data: assignmentHistory, error: historyErr } = await supabaseAdmin
       .from('manual_assignment_history')
-      .select('worker_id, status')
-      .in('worker_id', workerIds);
+      .select('Partners_id, status')
+      .in('Partners_id', PartnersIds);
 
     if (historyErr) {
       console.error('[Ranking Engine] Error fetching assignment history:', historyErr);
     }
 
     // 6. Calculate scores and map candidate records
-    const candidates: RankingCandidate[] = workerProfiles.map((w: any) => {
-      const distanceObj = nearbyWorkers.find((nw: any) => nw.worker_id === w.id);
+    const candidates: RankingCandidate[] = PartnersProfiles.map((w: any) => {
+      const distanceObj = nearbyPartnerss.find((nw: any) => nw.Partners_id === w.id);
       const distance = distanceObj ? distanceObj.distance_km : radiusKm;
 
-      // Filter history for this worker
-      const workerHistory = (assignmentHistory || []).filter((h: any) => h.worker_id === w.id);
-      const totalOffers = workerHistory.length;
-      const acceptedOffers = workerHistory.filter((h: any) => h.status === 'ACCEPTED').length;
-      
+      // Filter history for this Partners
+      const PartnersHistory = (assignmentHistory || []).filter((h: any) => h.Partners_id === w.id);
+      const totalOffers = PartnersHistory.length;
+      const acceptedOffers = PartnersHistory.filter((h: any) => h.status === 'ACCEPTED').length;
+
       const acceptanceRate = totalOffers > 0 ? acceptedOffers / totalOffers : 1.0; // Default to 100% acceptance for new providers
 
       // Calculate component scores out of 100
@@ -138,7 +138,7 @@ export async function getManualAssignmentCandidates(bookingId: string): Promise<
       const totalScore = (distScore * 0.4) + (ratingScore * 0.3) + (jobsScore * 0.2) + (acceptanceScore * 0.1);
 
       return {
-        workerId: w.id,
+        PartnersId: w.id,
         name: w.users?.full_name || 'Service Professional',
         phone: w.users?.phone || '',
         score: Number(totalScore.toFixed(1)),
@@ -148,12 +148,12 @@ export async function getManualAssignmentCandidates(bookingId: string): Promise<
         acceptanceRate: Number((acceptanceRate * 100).toFixed(0)),
         status: w.status,
         kycStatus: w.kyc_status,
-        availability: w.worker_availability ? {
-          working_days: w.worker_availability.working_days || [],
-          start_time: w.worker_availability.start_time || '09:00:00',
-          end_time: w.worker_availability.end_time || '18:00:00',
-          vacation_mode: !!w.worker_availability.vacation_mode,
-          unavailable_dates: w.worker_availability.unavailable_dates || []
+        availability: w.Partners_availability ? {
+          working_days: w.Partners_availability.working_days || [],
+          start_time: w.Partners_availability.start_time || '09:00:00',
+          end_time: w.Partners_availability.end_time || '18:00:00',
+          vacation_mode: !!w.Partners_availability.vacation_mode,
+          unavailable_dates: w.Partners_availability.unavailable_dates || []
         } : null
       };
     });

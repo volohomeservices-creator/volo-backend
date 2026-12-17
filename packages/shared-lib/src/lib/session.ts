@@ -4,7 +4,7 @@ import { supabaseAdmin } from './supabase-server';
 
 export interface SessionPayload {
   firebase_uid: string | null;
-  role: 'customer' | 'worker' | 'admin';
+  role: 'customer' | 'Partners' | 'admin';
   user_id: string; // Supabase users.id (UUID)
   iat?: number;
   exp?: number;
@@ -30,7 +30,7 @@ const SESSION_CONFIG = {
     accessTokenTTL: 180 * 24 * 60 * 60,   // 180 days
     refreshTokenTTL: 180 * 24 * 60 * 60,  // 180 days
   },
-  worker: {
+  Partners: {
     accessTokenTTL: 90 * 24 * 60 * 60,    // 90 days
     refreshTokenTTL: 90 * 24 * 60 * 60,   // 90 days
   },
@@ -249,7 +249,7 @@ export async function verifySessionCookie(token: string): Promise<SessionPayload
           await sessionsTableUpdate
             .update({ last_activity: new Date().toISOString() })
             .eq('access_token_hash', tokenHash);
-        } catch {}
+        } catch { }
       })();
     }
 

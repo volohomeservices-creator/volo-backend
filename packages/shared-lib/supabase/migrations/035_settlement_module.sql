@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS settlement_batches (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     batch_reference TEXT UNIQUE NOT NULL,
     batch_type TEXT NOT NULL CHECK (batch_type IN ('WEDNESDAY', 'SUNDAY')),
-    total_workers INTEGER DEFAULT 0,
+    total_Partnerss INTEGER DEFAULT 0,
     total_transactions INTEGER DEFAULT 0,
     gross_amount NUMERIC(12,2) DEFAULT 0,
     commission_amount NUMERIC(12,2) DEFAULT 0,
@@ -18,10 +18,10 @@ CREATE TABLE IF NOT EXISTS settlement_batches (
 
 CREATE INDEX IF NOT EXISTS idx_settlement_batches_status ON settlement_batches(status);
 
--- 2. Worker Bank Accounts
-CREATE TABLE IF NOT EXISTS worker_bank_accounts (
+-- 2. Partners Bank Accounts
+CREATE TABLE IF NOT EXISTS Partners_bank_accounts (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    worker_id UUID UNIQUE NOT NULL REFERENCES workers(id) ON DELETE CASCADE,
+    Partners_id UUID UNIQUE NOT NULL REFERENCES Partnerss(id) ON DELETE CASCADE,
     account_holder_name TEXT NOT NULL,
     bank_name TEXT NOT NULL,
     account_number_encrypted TEXT NOT NULL,
@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS worker_bank_accounts (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_worker_bank_accounts_worker_id ON worker_bank_accounts(worker_id);
+CREATE INDEX IF NOT EXISTS idx_Partners_bank_accounts_Partners_id ON Partners_bank_accounts(Partners_id);
 
 -- 3. Alter Settlement Ledger
 -- Add UNIQUE constraint on booking_id (One booking = One settlement)
@@ -54,14 +54,14 @@ ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
 
 -- 4. RLS Policies
 ALTER TABLE settlement_batches ENABLE ROW LEVEL SECURITY;
-ALTER TABLE worker_bank_accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE Partners_bank_accounts ENABLE ROW LEVEL SECURITY;
 
 -- Settlement Batches Policies
 CREATE POLICY "Admins can view all batches" ON settlement_batches FOR SELECT TO authenticated USING (EXISTS (SELECT 1 FROM users WHERE users.id = auth.uid() AND users.role = 'admin'));
 CREATE POLICY "Admins can manage batches" ON settlement_batches FOR ALL TO authenticated USING (EXISTS (SELECT 1 FROM users WHERE users.id = auth.uid() AND users.role = 'admin'));
 
--- Worker Bank Accounts Policies
-CREATE POLICY "Workers can view own bank account" ON worker_bank_accounts FOR SELECT TO authenticated USING (worker_id = auth.uid());
-CREATE POLICY "Workers can manage own bank account" ON worker_bank_accounts FOR ALL TO authenticated USING (worker_id = auth.uid());
-CREATE POLICY "Admins can view all bank accounts" ON worker_bank_accounts FOR SELECT TO authenticated USING (EXISTS (SELECT 1 FROM users WHERE users.id = auth.uid() AND users.role = 'admin'));
-CREATE POLICY "Admins can verify bank accounts" ON worker_bank_accounts FOR UPDATE TO authenticated USING (EXISTS (SELECT 1 FROM users WHERE users.id = auth.uid() AND users.role = 'admin'));
+-- Partners Bank Accounts Policies
+CREATE POLICY "Partnerss can view own bank account" ON Partners_bank_accounts FOR SELECT TO authenticated USING (Partners_id = auth.uid());
+CREATE POLICY "Partnerss can manage own bank account" ON Partners_bank_accounts FOR ALL TO authenticated USING (Partners_id = auth.uid());
+CREATE POLICY "Admins can view all bank accounts" ON Partners_bank_accounts FOR SELECT TO authenticated USING (EXISTS (SELECT 1 FROM users WHERE users.id = auth.uid() AND users.role = 'admin'));
+CREATE POLICY "Admins can verify bank accounts" ON Partners_bank_accounts FOR UPDATE TO authenticated USING (EXISTS (SELECT 1 FROM users WHERE users.id = auth.uid() AND users.role = 'admin'));

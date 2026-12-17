@@ -19,9 +19,9 @@ CREATE INDEX IF NOT EXISTS idx_coin_transactions_user ON volo_coin_transactions(
 CREATE TABLE IF NOT EXISTS customer_favorites (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     customer_id UUID NOT NULL REFERENCES users(id),
-    worker_id UUID NOT NULL REFERENCES workers(id),
+    Partners_id UUID NOT NULL REFERENCES Partnerss(id),
     created_at TIMESTAMPTZ DEFAULT NOW(),
-    UNIQUE(customer_id, worker_id)
+    UNIQUE(customer_id, Partners_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_favorites_customer ON customer_favorites(customer_id);

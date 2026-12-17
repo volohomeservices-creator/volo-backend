@@ -9,7 +9,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const platform = searchParams.get('platform')?.toLowerCase() || 'all';
     const scope = searchParams.get('scope')?.toLowerCase() || 'dashboard';
-    const cacheKey = `worker:${platform}:${scope}`;
+    const cacheKey = `Partners:${platform}:${scope}`;
 
     // Ultra-fast in-memory cache check (<1ms)
     const cachedBanners = getBannerCache(cacheKey);
@@ -33,14 +33,14 @@ export async function GET(request: Request) {
 
     if (platform === 'mobile') {
       query = query.in('placement', [
-        'WORKER', 'WORKER_HERO', 'WORKER_MOBILE', 'WORKER_PROMO', 'WORKER_ALL'
+        'Partners', 'Partners_HERO', 'Partners_MOBILE', 'Partners_PROMO', 'Partners_ALL'
       ]);
     } else if (platform === 'web') {
       query = query.in('placement', [
-        'WORKER_WEB', 'WORKER', 'WORKER_ALL'
+        'Partners_WEB', 'Partners', 'Partners_ALL'
       ]);
     } else {
-      query = query.or('placement.ilike.WORKER%');
+      query = query.or('placement.ilike.Partners%');
     }
 
     const { data: banners, error } = await query;
@@ -61,7 +61,7 @@ export async function GET(request: Request) {
       }
     );
   } catch (error: any) {
-    console.error('Error fetching worker active banners:', error.message || error);
+    console.error('Error fetching Partners active banners:', error.message || error);
     return NextResponse.json(
       { error: error.message || 'Internal server error' },
       { status: 500 }

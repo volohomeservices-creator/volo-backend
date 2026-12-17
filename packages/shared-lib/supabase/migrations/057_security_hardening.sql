@@ -81,7 +81,7 @@ CREATE POLICY "Auth kyc-docs select" ON storage.objects
 -- ==========================================
 
 CREATE OR REPLACE FUNCTION deduct_wallet_commission(
-  p_worker_id UUID,
+  p_Partners_id UUID,
   p_booking_id UUID,
   p_amount NUMERIC
 ) RETURNS JSONB AS $$
@@ -91,25 +91,25 @@ DECLARE
 BEGIN
   -- Lock the row
   SELECT balance INTO v_balance_before
-  FROM worker_wallets
-  WHERE worker_id = p_worker_id
+  FROM Partners_wallets
+  WHERE Partners_id = p_Partners_id
   FOR UPDATE;
 
   IF v_balance_before IS NULL THEN
-    RAISE EXCEPTION 'Wallet not found for worker';
+    RAISE EXCEPTION 'Wallet not found for Partners';
   END IF;
 
   v_balance_after := v_balance_before - p_amount;
 
-  UPDATE worker_wallets
+  UPDATE Partners_wallets
   SET balance = v_balance_after,
       updated_at = NOW()
-  WHERE worker_id = p_worker_id;
+  WHERE Partners_id = p_Partners_id;
 
   INSERT INTO wallet_transactions (
-    worker_id, booking_id, type, amount, balance_before, balance_after, description
+    Partners_id, booking_id, type, amount, balance_before, balance_after, description
   ) VALUES (
-    p_worker_id, p_booking_id, 'COMMISSION_DEDUCTION', p_amount, v_balance_before, v_balance_after, 'Commission deducted for booking ' || p_booking_id
+    p_Partners_id, p_booking_id, 'COMMISSION_DEDUCTION', p_amount, v_balance_before, v_balance_after, 'Commission deducted for booking ' || p_booking_id
   );
 
   RETURN jsonb_build_object('success', true, 'balance_after', v_balance_after);

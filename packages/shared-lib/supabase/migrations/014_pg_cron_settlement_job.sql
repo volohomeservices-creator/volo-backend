@@ -1,6 +1,6 @@
 -- Sunday 10 PM IST = 16:30 UTC
 SELECT cron.schedule(
-  'weekly-worker-settlements',
+  'weekly-Partners-settlements',
   '30 16 * * 0',
   $$
     UPDATE settlement_ledger
