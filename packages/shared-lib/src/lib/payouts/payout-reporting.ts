@@ -30,11 +30,11 @@ export async function getAdminPayoutReport(startDate?: Date, endDate?: Date) {
   return { totalVolume, pendingVolume, readyVolume, processingVolume, paidVolume, failedVolume };
 }
 
-export async function getWorkerPayoutReport(workerId: string) {
+export async function getPartnersPayoutReport(PartnersId: string) {
   const { data, error } = await supabaseAdmin
     .from('payouts')
     .select('amount, status')
-    .eq('worker_id', workerId);
+    .eq('Partners_id', PartnersId);
 
   if (error || !data) return null;
 

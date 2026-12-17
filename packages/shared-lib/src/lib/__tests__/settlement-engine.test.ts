@@ -57,7 +57,7 @@ vi.mock('../payouts/payout-service', () => {
   };
 });
 
-import { calculateWorkerSettlement, generateSettlementBatch } from '../settlement-engine';
+import { calculatePartnersSettlement, generateSettlementBatch } from '../settlement-engine';
 
 describe('settlement-engine', () => {
   beforeEach(() => {
@@ -65,7 +65,7 @@ describe('settlement-engine', () => {
     mockQueries.resolvedValue = null;
   });
 
-  describe('calculateWorkerSettlement', () => {
+  describe('calculatePartnersSettlement', () => {
     it('returns calculated aggregated settlement values', async () => {
       mockQueries.resolvedValue = {
         data: [
@@ -75,7 +75,7 @@ describe('settlement-engine', () => {
         error: null
       };
 
-      const result = await calculateWorkerSettlement('worker-123');
+      const result = await calculatePartnersSettlement('Partners-123');
       expect(result).toEqual({
         gross_earnings: 300,
         commission: 45,
@@ -93,7 +93,7 @@ describe('settlement-engine', () => {
         error: { message: 'Database error' }
       };
 
-      const result = await calculateWorkerSettlement('worker-123');
+      const result = await calculatePartnersSettlement('Partners-123');
       expect(result).toBeNull();
     });
   });
@@ -114,7 +114,7 @@ describe('settlement-engine', () => {
       // 1. Fetch pending
       mockQueries.resolvedValue = {
         data: [
-          { id: 's-1', worker_id: 'w-1', gross_amount: 100, commission_amount: 15, net_amount: 85 }
+          { id: 's-1', Partners_id: 'w-1', gross_amount: 100, commission_amount: 15, net_amount: 85 }
         ],
         error: null
       };

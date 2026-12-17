@@ -3,7 +3,7 @@ import { requireRole } from '@/lib/auth';
 
 export async function GET(request: Request) {
   try {
-    const session = await requireRole(request, 'worker');
+    const session = await requireRole(request, 'Partners');
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { searchParams } = new URL(request.url);
@@ -92,9 +92,9 @@ export async function GET(request: Request) {
       }
     }
 
-    return NextResponse.json({ 
-      detected: false, 
-      message: 'Could not automatically derive IFSC. Please enter your 11-digit IFSC code.' 
+    return NextResponse.json({
+      detected: false,
+      message: 'Could not automatically derive IFSC. Please enter your 11-digit IFSC code.'
     });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });

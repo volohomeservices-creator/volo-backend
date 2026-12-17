@@ -18,9 +18,9 @@ export class RazorpayRoutePayoutProvider implements PayoutProvider {
     return !keyId || !keySecret || keyId === '' || keySecret === '';
   }
 
-  async createContact(workerId: string, name: string, email: string, phone: string): Promise<string> {
+  async createContact(PartnersId: string, name: string, email: string, phone: string): Promise<string> {
     if (this.isMockMode()) {
-      console.log(`[Mock Payout Provider] Creating Route Linked Account for worker: ${workerId}`);
+      console.log(`[Mock Payout Provider] Creating Route Linked Account for Partners: ${PartnersId}`);
       return `acc_mock_${Math.random().toString(36).substring(2, 10)}`;
     }
 
@@ -29,7 +29,7 @@ export class RazorpayRoutePayoutProvider implements PayoutProvider {
 
     try {
       const cleanPhone = (phone || '').replace(/\D/g, '').slice(-10) || '9999999999';
-      const cleanEmail = email && email.includes('@') ? email : `worker.${workerId.slice(0, 8)}@voloapp.in`;
+      const cleanEmail = email && email.includes('@') ? email : `Partners.${PartnersId.slice(0, 8)}@voloapp.in`;
       const cleanName = (name || '').trim() || 'Service Professional';
 
       const account = await (rzp as any).accounts.create({
@@ -160,8 +160,8 @@ export class DefaultPayoutProvider implements PayoutProvider {
     return this.activeProvider;
   }
 
-  createContact(workerId: string, name: string, email: string, phone: string): Promise<string> {
-    return this.getProvider().createContact(workerId, name, email, phone);
+  createContact(PartnersId: string, name: string, email: string, phone: string): Promise<string> {
+    return this.getProvider().createContact(PartnersId, name, email, phone);
   }
 
   createFundAccount(contactId: string, bankAccountDetails: any): Promise<string> {

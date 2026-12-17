@@ -6,24 +6,24 @@ import { AuditAction } from '@/types';
 
 export async function checkBookingGeofences(
   bookingId: string,
-  workerId: string,
-  workerLat: number,
-  workerLng: number,
-  workerSpeed: number,
+  PartnersId: string,
+  PartnersLat: number,
+  PartnersLng: number,
+  PartnersSpeed: number,
   customerLat: number,
   customerLng: number
 ): Promise<void> {
   try {
-    const distanceKm = getDistance(workerLat, workerLng, customerLat, customerLng);
+    const distanceKm = getDistance(PartnersLat, PartnersLng, customerLat, customerLng);
 
-    // 1. WORKER_NEARBY (Distance <= 500m i.e., 0.5 km)
+    // 1. Partners_NEARBY (Distance <= 500m i.e., 0.5 km)
     if (distanceKm <= 0.5) {
-      // Check if we've already sent a WORKER_NEARBY notification for this booking
+      // Check if we've already sent a Partners_NEARBY notification for this booking
       const { data: existingNotif, error: notifErr } = await supabaseAdmin
         .from('notifications')
         .select('id')
         .eq('user_id', await getCustomerUserId(bookingId))
-        .eq('type', 'WORKER_NEARBY')
+        .eq('type', 'Partners_NEARBY')
         .contains('data', { booking_id: bookingId })
         .limit(1)
         .maybeSingle();
@@ -33,17 +33,17 @@ export async function checkBookingGeofences(
         if (customerUserId) {
           await dispatchNotification({
             userId: customerUserId,
-            type: 'WORKER_NEARBY',
-            title: 'captain is nearby!',
-            body: 'Your captain is less than 500 meters away and will arrive shortly.',
-            data: { booking_id: bookingId, worker_id: workerId },
+            type: 'Partners_NEARBY',
+            title: 'Partners is nearby!',
+            body: 'Your Partners is less than 500 meters away and will arrive shortly.',
+            data: { booking_id: bookingId, Partners_id: PartnersId },
           });
         }
       }
     }
 
-    // 2. WORKER_ARRIVED (Distance <= 100m i.e., 0.1 km AND speed < 5 km/h AND maintained for 60 seconds)
-    if (distanceKm <= 0.1 && workerSpeed < 5.0) {
+    // 2. Partners_ARRIVED (Distance <= 100m i.e., 0.1 km AND speed < 5 km/h AND maintained for 60 seconds)
+    if (distanceKm <= 0.1 && PartnersSpeed < 5.0) {
       // Check if we've already recorded an ARRIVED event in booking_tracking_events
       const { data: existingEvent, error: eventErr } = await supabaseAdmin
         .from('booking_tracking_events')
@@ -54,11 +54,11 @@ export async function checkBookingGeofences(
         .maybeSingle();
 
       if (!existingEvent && !eventErr) {
-        // Retrieve location history for this worker over the last 75 seconds to verify if maintained for 60 seconds
+        // Retrieve location history for this Partners over the last 75 seconds to verify if maintained for 60 seconds
         const { data: history, error: historyErr } = await supabaseAdmin
-          .from('worker_location_history')
+          .from('Partners_location_history')
           .select('latitude, longitude, speed, created_at')
-          .eq('worker_id', workerId)
+          .eq('Partners_id', PartnersId)
           .gte('created_at', new Date(Date.now() - 75 * 1000).toISOString())
           .order('created_at', { ascending: true });
 
@@ -90,9 +90,9 @@ export async function checkBookingGeofences(
               // a. Create tracking event
               await supabaseAdmin.from('booking_tracking_events').insert({
                 booking_id: bookingId,
-                worker_id: workerId,
-                latitude: workerLat,
-                longitude: workerLng,
+                Partners_id: PartnersId,
+                latitude: PartnersLat,
+                longitude: PartnersLng,
                 event_type: 'ARRIVED',
               });
 
@@ -101,23 +101,23 @@ export async function checkBookingGeofences(
               if (customerUserId) {
                 await dispatchNotification({
                   userId: customerUserId,
-                  type: 'WORKER_ARRIVED',
-                  title: 'captain Arrived',
-                  body: 'Your captain has arrived at your location. Please share the OTP code to start the service.',
-                  data: { booking_id: bookingId, worker_id: workerId },
+                  type: 'Partners_ARRIVED',
+                  title: 'Partners Arrived',
+                  body: 'Your Partners has arrived at your location. Please share the OTP code to start the service.',
+                  data: { booking_id: bookingId, Partners_id: PartnersId },
                 });
               }
 
               // c. Write audit log
               await logAuditAction({
-                admin_id: workerId, // worker acts as the target admin/agent logging this
-                action: AuditAction.WORKER_ARRIVED,
+                admin_id: PartnersId, // Partners acts as the target admin/agent logging this
+                action: AuditAction.Partners_ARRIVED,
                 target_type: 'booking',
                 target_id: bookingId,
-                metadata: { distance_km: distanceKm, speed: workerSpeed },
+                metadata: { distance_km: distanceKm, speed: PartnersSpeed },
               });
 
-              console.log(`[Geofence] Worker ${workerId} arrived at booking ${bookingId}`);
+              console.log(`[Geofence] Partners ${PartnersId} arrived at booking ${bookingId}`);
             }
           }
         }

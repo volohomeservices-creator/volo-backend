@@ -7,14 +7,14 @@ const supabaseAdmin: any = supabaseAdminOriginal;
 export async function GET(request: Request) {
   try {
     await requireRole(request, 'admin');
-    
+
     const { searchParams } = new URL(request.url);
     const page = parseInt(searchParams.get('page') || '1');
     const limit = parseInt(searchParams.get('limit') || '15');
     const status = searchParams.get('status')?.toUpperCase() || 'ALL'; // ALL, PENDING, APPROVED, REJECTED, FEATURED
     const search = (searchParams.get('search') || '').trim();
-    const workerId = searchParams.get('worker_id');
-    
+    const PartnersId = searchParams.get('Partners_id');
+
     const offset = (page - 1) * limit;
 
     let query = supabaseAdmin
@@ -36,7 +36,7 @@ export async function GET(request: Request) {
           service_items (name)
         ),
         customer:users!reviews_customer_id_fkey (id, full_name, phone),
-        worker:workers!reviews_worker_id_fkey (id, user:users!workers_id_fkey (full_name, phone))
+        Partners:Partnerss!reviews_Partners_id_fkey (id, user:users!Partnerss_id_fkey (full_name, phone))
       `, { count: 'exact' })
       .order('created_at', { ascending: false });
 
@@ -53,8 +53,8 @@ export async function GET(request: Request) {
       query = query.eq('is_hidden', true);
     }
 
-    if (workerId) {
-      query = query.eq('worker_id', workerId);
+    if (PartnersId) {
+      query = query.eq('Partners_id', PartnersId);
     }
 
     query = query.range(offset, offset + limit - 1);
@@ -84,18 +84,18 @@ export async function GET(request: Request) {
       service_name: row.bookings?.service_items?.name || 'General Home Service',
       customer_name: row.customer?.full_name || 'Customer',
       customer_phone: row.customer?.phone || '',
-      worker_name: row.worker?.user?.full_name || 'Service Partner',
-      worker_phone: row.worker?.user?.phone || '',
-      worker_id: row.worker?.id,
+      Partners_name: row.Partners?.user?.full_name || 'Service Partner',
+      Partners_phone: row.Partners?.user?.phone || '',
+      Partners_id: row.Partners?.id,
     }));
 
     // Filter by client search if provided
     let finalReviews = formattedReviews;
     if (search) {
       const lower = search.toLowerCase();
-      finalReviews = formattedReviews.filter((r: any) => 
+      finalReviews = formattedReviews.filter((r: any) =>
         r.customer_name.toLowerCase().includes(lower) ||
-        r.worker_name.toLowerCase().includes(lower) ||
+        r.Partners_name.toLowerCase().includes(lower) ||
         r.service_name.toLowerCase().includes(lower) ||
         r.comment.toLowerCase().includes(lower) ||
         r.customer_phone.includes(lower)

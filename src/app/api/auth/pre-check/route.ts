@@ -14,7 +14,7 @@ export async function POST(request: Request) {
       console.error('[Pre-Check] Validation failed:', validation.errorResponse);
       return validation.errorResponse;
     }
-    const { phone, role, deviceToken, recaptchaToken } = validation.data;
+    const { phone, role, email, deviceToken, recaptchaToken } = validation.data;
 
     // Verify reCAPTCHA token if provided
     if (recaptchaToken) {
@@ -50,6 +50,25 @@ export async function POST(request: Request) {
     }
 
     if (!user) {
+      if (email) {
+        const cleanEmail = email.trim().toLowerCase();
+        const { data: emailOwner } = await supabaseAdmin
+          .from('users')
+          .select('id')
+          .eq('email', cleanEmail)
+          .maybeSingle();
+
+        if (emailOwner) {
+          return NextResponse.json(
+            {
+              error: 'EMAIL_ALREADY_EXISTS',
+              message: 'This email address is already registered with another account. Please use a different email address.',
+            },
+            { status: 409, headers: cacheHeaders }
+          );
+        }
+      }
+
       // User doesn't exist, must register via OTP
       return NextResponse.json({
         authMethod: 'otp_required',

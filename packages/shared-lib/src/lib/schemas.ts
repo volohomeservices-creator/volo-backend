@@ -8,13 +8,14 @@ import { PHONE_REGEX, UUID_REGEX } from './zod-validator';
 export const pinLoginSchema = z.object({
   phone: z.string().regex(PHONE_REGEX, 'Invalid Indian phone number format (+91XXXXXXXXXX)'),
   pin: z.string().min(4, 'PIN must be at least 4 digits').max(6, 'PIN must be at most 6 digits').regex(/^\d+$/, 'PIN must be numeric'),
-  role: z.enum(['customer', 'worker']).optional().nullable(),
+  role: z.enum(['customer', 'worker', 'Partners']).optional().nullable(),
   recaptchaToken: z.string().optional().nullable()
 });
 
 export const preCheckSchema = z.object({
   phone: z.string().regex(PHONE_REGEX, 'Invalid Indian phone number format (+91XXXXXXXXXX)'),
-  role: z.enum(['customer', 'worker']).optional().nullable(),
+  role: z.enum(['customer', 'worker', 'Partners']).optional().nullable(),
+  email: z.string().email().optional().nullable(),
   deviceToken: z.string().optional().nullable(),
   recaptchaToken: z.string().optional().nullable()
 });
@@ -56,10 +57,10 @@ export const customerAddressSchema = z.object({
 });
 
 // ---------------------------------------------------------
-// Worker Schemas
+// Partners Schemas
 // ---------------------------------------------------------
 
-export const workerProfileUpdateSchema = z.object({
+export const PartnersProfileUpdateSchema = z.object({
   full_name: z.string().max(100).optional(),
   email: z.string().email().optional(),
   avatar_url: z.string().url().or(z.string().length(0)).optional(),
@@ -74,7 +75,7 @@ export const workerProfileUpdateSchema = z.object({
   bio: z.string().max(1000).optional()
 }).strict();
 
-export const workerLocationUpdateSchema = z.object({
+export const PartnersLocationUpdateSchema = z.object({
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
   heading: z.number().min(0).max(360).optional(),

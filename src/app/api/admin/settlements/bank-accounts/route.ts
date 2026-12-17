@@ -17,20 +17,20 @@ export async function GET(request: Request) {
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { data, error } = await supabaseAdmin
-      .from('worker_bank_accounts')
-      .select('*, workers(users(full_name, phone))')
+      .from('Partners_bank_accounts')
+      .select('*, Partnerss(users(full_name, phone))')
       .order('is_verified', { ascending: false })
       .order('is_primary', { ascending: false })
       .order('created_at', { ascending: false });
 
     if (error) throw error;
 
-    // Deduplicate by worker_id so each partner appears exactly once
-    const seenWorkerIds = new Set<string>();
+    // Deduplicate by Partners_id so each partner appears exactly once
+    const seenPartnersIds = new Set<string>();
     const uniqueAccounts: any[] = [];
     for (const account of data || []) {
-      if (!seenWorkerIds.has(account.worker_id)) {
-        seenWorkerIds.add(account.worker_id);
+      if (!seenPartnersIds.has(account.Partners_id)) {
+        seenPartnersIds.add(account.Partners_id);
         uniqueAccounts.push(account);
       }
     }
@@ -74,25 +74,25 @@ export async function POST(request: Request) {
     const isVerified = action === 'VERIFY';
 
     const { data: account, error: updateErr } = await supabaseAdmin
-      .from('worker_bank_accounts')
-      .update({ 
+      .from('Partners_bank_accounts')
+      .update({
         is_verified: isVerified,
         verification_status: isVerified ? 'VERIFIED' : 'FAILED',
         is_primary: isVerified ? true : false,
-        updated_at: new Date().toISOString() 
+        updated_at: new Date().toISOString()
       })
       .eq('id', accountId)
-      .select('worker_id')
+      .select('Partners_id')
       .single();
 
     if (updateErr || !account) throw updateErr;
 
-    // Single Account Rule: Ensure no duplicate or legacy records exist for this worker
+    // Single Account Rule: Ensure no duplicate or legacy records exist for this Partners
     if (isVerified) {
       await supabaseAdmin
-        .from('worker_bank_accounts')
+        .from('Partners_bank_accounts')
         .delete()
-        .eq('worker_id', account.worker_id)
+        .eq('Partners_id', account.Partners_id)
         .neq('id', accountId);
     }
 
@@ -101,8 +101,8 @@ export async function POST(request: Request) {
         const { DefaultPayoutProvider } = await import('@/lib/payouts/payout-provider');
         const provider = new DefaultPayoutProvider();
         const { data: fullAcc } = await supabaseAdmin
-          .from('worker_bank_accounts')
-          .select('*, workers(users(full_name, email, phone))')
+          .from('Partners_bank_accounts')
+          .select('*, Partnerss(users(full_name, email, phone))')
           .eq('id', accountId)
           .single();
 
@@ -110,7 +110,7 @@ export async function POST(request: Request) {
           const { data: userRec } = await supabaseAdmin
             .from('users')
             .select('full_name, email, phone')
-            .eq('id', fullAcc.worker_id)
+            .eq('id', fullAcc.Partners_id)
             .maybeSingle();
 
           const userName = userRec?.full_name || fullAcc.account_holder_name || 'Volo Partner';
@@ -124,10 +124,10 @@ export async function POST(request: Request) {
             account_holder_name: userName,
           };
 
-          const contactId = await provider.createContact(fullAcc.worker_id, userName, userEmail, userPhone);
+          const contactId = await provider.createContact(fullAcc.Partners_id, userName, userEmail, userPhone);
           const fundAccountId = await provider.createFundAccount(contactId, bankAccountWithContact);
           await supabaseAdmin
-            .from('worker_bank_accounts')
+            .from('Partners_bank_accounts')
             .update({
               provider_contact_id: contactId,
               provider_fund_account_id: fundAccountId,
@@ -143,13 +143,13 @@ export async function POST(request: Request) {
     await logAuditAction({
       admin_id: session.user_id,
       action: AuditAction.BANK_ACCOUNT_VERIFIED,
-      target_type: 'worker_bank_accounts',
+      target_type: 'Partners_bank_accounts',
       target_id: accountId,
       metadata: { is_verified: isVerified }
     });
 
     await dispatchNotification({
-      userId: account.worker_id,
+      userId: account.Partners_id,
       type: 'KYC_APPROVED' as any, // Reusing enum for now
       title: isVerified ? 'Bank Account Verified' : 'Bank Account Rejected',
       body: isVerified ? 'Your bank account has been verified for payouts.' : 'There was an issue verifying your bank account. Please update your details.',

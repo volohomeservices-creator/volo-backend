@@ -69,7 +69,7 @@ describe('assignment-engine', () => {
       await expect(startAssignment('booking-123')).rejects.toThrow();
     });
 
-    it('updates booking to MANUAL_ASSIGNMENT_REQUIRED if no workers found', async () => {
+    it('updates booking to MANUAL_ASSIGNMENT_REQUIRED if no Partnerss found', async () => {
       // 1. Fetch booking
       mockQueries.single.mockResolvedValueOnce({
         data: { id: 'booking-123', status: 'PENDING_ASSIGNMENT', lat: 10, lng: 10, payment_mode: 'ONLINE', service_item_id: 'si-1' },
@@ -82,7 +82,7 @@ describe('assignment-engine', () => {
         error: null
       });
 
-      // 3. RPC mock returns empty workers list
+      // 3. RPC mock returns empty Partnerss list
       client.rpc.mockResolvedValueOnce({ data: [], error: null });
 
       // 4. Update booking to MANUAL_ASSIGNMENT_REQUIRED
@@ -93,7 +93,7 @@ describe('assignment-engine', () => {
       });
 
       const result = await startAssignment('booking-123');
-      expect(result).toBe('NO_WORKERS');
+      expect(result).toBe('NO_PartnersS');
     });
   });
 });

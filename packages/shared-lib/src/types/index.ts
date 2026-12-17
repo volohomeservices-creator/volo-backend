@@ -3,7 +3,7 @@ import * as shared from '@volo/shared-types';
 export type UserRole = shared.UserRole;
 
 export {
-  WorkerStatus,
+  PartnersStatus,
   KycStatus,
   BookingType,
   PaymentMode,
@@ -21,13 +21,13 @@ export type {
   Payment,
   SettlementLedger,
   CommissionWalletTransaction,
-  WorkerLocationLog,
+  PartnersLocationLog,
   Notification,
   Review,
-  WorkerWallet,
+  PartnersWallet,
   WalletTransaction,
   SettlementBatch,
-  WorkerBankAccount,
+  PartnersBankAccount,
 } from '@volo/shared-types';
 
 // 1. Users Table Interface
@@ -37,8 +37,8 @@ export interface User extends Omit<shared.User, 'created_at' | 'updated_at'> {
   updated_at: string;
 }
 
-// 2. Workers Table Interface
-export interface Worker extends Omit<shared.Worker, 'created_at' | 'updated_at'> {
+// 2. Partnerss Table Interface
+export interface Partners extends Omit<shared.Partners, 'created_at' | 'updated_at'> {
   razorpayx_contact_id: string | null;
   razorpayx_fund_account_id: string | null;
   created_at: string;
@@ -48,10 +48,10 @@ export interface Worker extends Omit<shared.Worker, 'created_at' | 'updated_at'>
 // Audit Action Enum
 export enum AuditAction {
   ADMIN_LOGIN = 'ADMIN_LOGIN',
-  WORKER_KYC_APPROVED = 'WORKER_KYC_APPROVED',
-  WORKER_KYC_REJECTED = 'WORKER_KYC_REJECTED',
-  WORKER_SUSPENDED = 'WORKER_SUSPENDED',
-  WORKER_ACTIVATED = 'WORKER_ACTIVATED',
+  Partners_KYC_APPROVED = 'Partners_KYC_APPROVED',
+  Partners_KYC_REJECTED = 'Partners_KYC_REJECTED',
+  Partners_SUSPENDED = 'Partners_SUSPENDED',
+  Partners_ACTIVATED = 'Partners_ACTIVATED',
   MANUAL_ASSIGNMENT = 'MANUAL_ASSIGNMENT',
   MANUAL_REASSIGNMENT = 'MANUAL_REASSIGNMENT',
   SERVICE_CREATED = 'SERVICE_CREATED',
@@ -104,7 +104,7 @@ export enum AuditAction {
   TRACKING_STARTED = 'TRACKING_STARTED',
   TRACKING_STOPPED = 'TRACKING_STOPPED',
   ROUTE_STARTED = 'ROUTE_STARTED',
-  WORKER_ARRIVED = 'WORKER_ARRIVED',
+  Partners_ARRIVED = 'Partners_ARRIVED',
   DEVICE_REGISTERED = 'DEVICE_REGISTERED',
   DEVICE_REMOVED = 'DEVICE_REMOVED',
   PUSH_NOTIFICATION_SENT = 'PUSH_NOTIFICATION_SENT',
@@ -139,31 +139,31 @@ export type AssignmentQueueStatus =
   | 'ASSIGNED'
   | 'FAILED';
 
-export interface AssignmentQueueWorker {
-  worker_id:   string;
+export interface AssignmentQueuePartners {
+  Partners_id: string;
   distance_km: number;
 }
 
 export interface AssignmentQueue {
-  id:                    string;
-  booking_id:            string;
-  current_group:         1 | 2 | 3;
-  group_workers:         AssignmentQueueWorker[];
-  all_notified_workers:  string[];
-  status:                AssignmentQueueStatus;
-  attempts:              number;
-  group_expires_at:      string | null;
-  started_at:            string | null;
-  assigned_at:           string | null;
-  created_at:            string;
-  updated_at:            string;
+  id: string;
+  booking_id: string;
+  current_group: 1 | 2 | 3;
+  group_Partnerss: AssignmentQueuePartners[];
+  all_notified_Partnerss: string[];
+  status: AssignmentQueueStatus;
+  attempts: number;
+  group_expires_at: string | null;
+  started_at: string | null;
+  assigned_at: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
-export interface WorkerJobRejection {
-  id:         string;
+export interface PartnersJobRejection {
+  id: string;
   booking_id: string;
-  worker_id:  string;
-  reason:     string | null;
+  Partners_id: string;
+  reason: string | null;
   created_at: string;
 }
 

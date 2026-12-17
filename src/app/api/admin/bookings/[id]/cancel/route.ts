@@ -20,7 +20,7 @@ export async function POST(
     // Fetch booking
     const { data: booking, error: fetchErr } = await supabaseAdmin
       .from('bookings')
-      .select('id, status, customer_id, total_amount, worker_id')
+      .select('id, status, customer_id, total_amount, Partners_id')
       .eq('id', bookingId)
       .single();
 
@@ -89,10 +89,10 @@ export async function POST(
       });
     }
 
-    // If worker was assigned, notify them too
-    if (booking.worker_id) {
+    // If Partners was assigned, notify them too
+    if (booking.Partners_id) {
       await dispatchNotification({
-        userId: booking.worker_id,
+        userId: booking.Partners_id,
         type: 'BOOKING_CANCELLED',
         title: '📋 Booking Cancelled',
         body: 'A booking assigned to you has been cancelled by admin.',

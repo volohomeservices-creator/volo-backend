@@ -7,30 +7,30 @@ const calculateDistance = (lat1: number, lon1: number, lat2: number, lon2: numbe
   const R = 6371; // km
   const dLat = (lat2 - lat1) * Math.PI / 180;
   const dLon = (lon2 - lon1) * Math.PI / 180;
-  const a = 
-    Math.sin(dLat/2) * Math.sin(dLat/2) +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
-    Math.sin(dLon/2) * Math.sin(dLon/2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return R * c;
 };
 
 export async function GET(request: Request) {
   const cacheHeaders = { 'Cache-Control': 'no-store, max-age=0, must-revalidate' };
   try {
-    const session = await requireRole(request, 'worker');
-    const workerId = session.user_id;
+    const session = await requireRole(request, 'Partners');
+    const PartnersId = session.user_id;
 
-    // 1. Fetch worker location (prefer live location, fallback to profile coordinates)
-    const [workerRes, liveLocRes] = await Promise.all([
-      supabaseAdmin.from('workers').select('current_lat, current_lng').eq('id', workerId).single(),
-      supabaseAdmin.from('worker_live_locations').select('latitude, longitude').eq('worker_id', workerId).maybeSingle()
+    // 1. Fetch Partners location (prefer live location, fallback to profile coordinates)
+    const [PartnersRes, liveLocRes] = await Promise.all([
+      supabaseAdmin.from('Partnerss').select('current_lat, current_lng').eq('id', PartnersId).single(),
+      supabaseAdmin.from('Partners_live_locations').select('latitude, longitude').eq('Partners_id', PartnersId).maybeSingle()
     ]);
 
-    const worker = workerRes.data;
+    const Partners = PartnersRes.data;
     const liveLoc = liveLocRes.data;
-    const current_lat = liveLoc ? Number(liveLoc.latitude) : worker?.current_lat;
-    const current_lng = liveLoc ? Number(liveLoc.longitude) : worker?.current_lng;
+    const current_lat = liveLoc ? Number(liveLoc.latitude) : Partners?.current_lat;
+    const current_lng = liveLoc ? Number(liveLoc.longitude) : Partners?.current_lng;
 
     const nowIso = new Date().toISOString();
 
@@ -56,7 +56,7 @@ export async function GET(request: Request) {
           )
         )
       `)
-      .eq('worker_id', workerId)
+      .eq('Partners_id', PartnersId)
       .in('status', ['ASSIGNED', 'EXPIRED'])
       .in('booking.status', ['MANUAL_ASSIGNMENT_REQUIRED', 'PENDING_ASSIGNMENT']);
 
@@ -90,7 +90,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ success: true, offers: activeOffers }, { headers: cacheHeaders });
 
   } catch (error: any) {
-    console.error('[Worker Offers API] Error:', error);
+    console.error('[Partners Offers API] Error:', error);
     return NextResponse.json(
       { error: error.message || 'Internal server error' },
       { status: error.status || 500, headers: cacheHeaders }

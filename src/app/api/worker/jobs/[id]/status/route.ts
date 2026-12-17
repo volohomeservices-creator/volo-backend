@@ -13,14 +13,14 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await requireRole(request, 'worker');
-    const workerId = session.user_id;
+    const session = await requireRole(request, 'Partners');
+    const PartnersId = session.user_id;
     const { id } = await params;
 
     // Read the request body once
     const validation = await validateBody(request, bookingStatusUpdateSchema);
     if (!validation.success) {
-      console.error('[Worker Job Status PATCH] Validation failed:', validation.errorResponse);
+      console.error('[Partners Job Status PATCH] Validation failed:', validation.errorResponse);
       return validation.errorResponse;
     }
     const body = validation.data;
@@ -40,19 +40,19 @@ export async function PATCH(
     // A. Handle REJECTED case
     if (status === 'REJECTED') {
       const reason = body.reason || undefined;
-      await rejectBooking(id, workerId, reason);
+      await rejectBooking(id, PartnersId, reason);
       return NextResponse.json({ success: true });
     }
 
     // B. Handle ACCEPTED case
     if (status === 'ACCEPTED') {
-      // Check if this booking was manually assigned to this worker
-      if (booking.status === 'WORKER_ASSIGNED' && booking.worker_id === workerId) {
-        // Transition booking status to WORKER_ACCEPTED
+      // Check if this booking was manually assigned to this Partners
+      if (booking.status === 'Partners_ASSIGNED' && booking.Partners_id === PartnersId) {
+        // Transition booking status to Partners_ACCEPTED
         const { error: bookingUpdateErr } = await supabaseAdmin
           .from('bookings')
           .update({
-            status: 'WORKER_ACCEPTED',
+            status: 'Partners_ACCEPTED',
             updated_at: new Date().toISOString()
           })
           .eq('id', id);
@@ -62,7 +62,7 @@ export async function PATCH(
         // Clean up or update the assignment queue if it exists for this booking
         const { data: queue } = await supabaseAdmin
           .from('assignment_queue')
-          .select('id, all_notified_workers')
+          .select('id, all_notified_Partnerss')
           .eq('booking_id', id)
           .single();
 
@@ -76,18 +76,18 @@ export async function PATCH(
             })
             .eq('id', queue.id);
 
-          // Mark job as taken for other notified workers to hide it from their list
-          if (queue.all_notified_workers) {
-            const otherWorkers = queue.all_notified_workers.filter((wId: string) => wId !== workerId);
-            if (otherWorkers.length > 0) {
-              const rejections = otherWorkers.map((wId: string) => ({
+          // Mark job as taken for other notified Partnerss to hide it from their list
+          if (queue.all_notified_Partnerss) {
+            const otherPartnerss = queue.all_notified_Partnerss.filter((wId: string) => wId !== PartnersId);
+            if (otherPartnerss.length > 0) {
+              const rejections = otherPartnerss.map((wId: string) => ({
                 booking_id: id,
-                worker_id: wId,
+                Partners_id: wId,
                 reason: 'JOB_TAKEN'
               }));
               await supabaseAdmin
-                .from('worker_job_rejections')
-                .upsert(rejections, { onConflict: 'booking_id,worker_id' });
+                .from('Partners_job_rejections')
+                .upsert(rejections, { onConflict: 'booking_id,Partners_id' });
             }
           }
         }
@@ -96,31 +96,31 @@ export async function PATCH(
         const isScheduledManual = !!(booking.scheduled_at && new Date(booking.scheduled_at) > new Date());
         const timeStrManual = isScheduledManual
           ? new Date(booking.scheduled_at).toLocaleDateString('en-IN', {
-              timeZone: 'Asia/Kolkata',
-              month: 'short',
-              day: 'numeric',
-              hour: '2-digit',
-              minute: '2-digit'
-            })
+            timeZone: 'Asia/Kolkata',
+            month: 'short',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit'
+          })
           : '';
 
         await dispatchNotification({
           userId: booking.customer_id,
           type: 'BOOKING_ACCEPTED',
-          title: isScheduledManual ? '📅 Scheduled Captain Confirmed' : 'Captain Assigned',
+          title: isScheduledManual ? '📅 Scheduled Partner Confirmed' : 'Partner Assigned',
           body: isScheduledManual
-            ? `A verified captain is locked in for your scheduled appointment on ${timeStrManual}.`
-            : 'A verified captain has been assigned to your booking and is preparing for arrival.',
-          data: { booking_id: id, worker_id: workerId, is_scheduled: isScheduledManual }
+            ? `A verified partner is locked in for your scheduled appointment on ${timeStrManual}.`
+            : 'A verified partner has been assigned to your booking and is preparing for arrival.',
+          data: { booking_id: id, Partners_id: PartnersId, is_scheduled: isScheduledManual }
         });
 
         // Audit Log
         await logAuditAction({
-          admin_id: workerId,
+          admin_id: PartnersId,
           action: AuditAction.ASSIGNMENT_ACCEPTED,
           target_type: 'booking',
           target_id: id,
-          metadata: { booking_id: id, worker_id: workerId, manual: true }
+          metadata: { booking_id: id, Partners_id: PartnersId, manual: true }
         });
 
         return NextResponse.json({ success: true });
@@ -129,7 +129,7 @@ export async function PATCH(
       // Get queue record for this booking
       const { data: queue } = await supabaseAdmin
         .from('assignment_queue')
-        .select('id, all_notified_workers, status')
+        .select('id, all_notified_Partnerss, status')
         .eq('booking_id', id)
         .single();
 
@@ -139,16 +139,16 @@ export async function PATCH(
         );
       }
 
-      // Verify this worker was actually notified for this job
-      // (prevents workers accepting jobs they were never offered)
-      const wasNotified = queue.all_notified_workers?.includes(workerId);
+      // Verify this Partners was actually notified for this job
+      // (prevents Partnerss accepting jobs they were never offered)
+      const wasNotified = queue.all_notified_Partnerss?.includes(PartnersId);
       if (!wasNotified) {
         return NextResponse.json(
           { error: 'NOT_IN_BROADCAST_GROUP' }, { status: 403 }
         );
       }
 
-      const accepted = await acceptBooking(id, workerId, queue.id);
+      const accepted = await acceptBooking(id, PartnersId, queue.id);
       if (!accepted) {
         return NextResponse.json(
           { error: 'JOB_ALREADY_TAKEN' }, { status: 409 }
@@ -159,38 +159,38 @@ export async function PATCH(
       const isScheduledAuto = !!(booking.scheduled_at && new Date(booking.scheduled_at) > new Date());
       const timeStrAuto = isScheduledAuto
         ? new Date(booking.scheduled_at).toLocaleDateString('en-IN', {
-            timeZone: 'Asia/Kolkata',
-            month: 'short',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit'
-          })
+          timeZone: 'Asia/Kolkata',
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        })
         : '';
 
       await dispatchNotification({
         userId: booking.customer_id,
         type: 'BOOKING_ACCEPTED',
-        title: isScheduledAuto ? '📅 Scheduled Captain Confirmed' : 'Captain Assigned',
+        title: isScheduledAuto ? '📅 Scheduled Partner Confirmed' : 'Partner Assigned',
         body: isScheduledAuto
-          ? `A verified captain is locked in for your scheduled appointment on ${timeStrAuto}.`
-          : 'A verified captain has been assigned to your booking and is preparing for arrival.',
-        data: { booking_id: id, worker_id: workerId, is_scheduled: isScheduledAuto }
+          ? `A verified partner is locked in for your scheduled appointment on ${timeStrAuto}.`
+          : 'A verified partner has been assigned to your booking and is preparing for arrival.',
+        data: { booking_id: id, Partners_id: PartnersId, is_scheduled: isScheduledAuto }
       });
 
       return NextResponse.json({ success: true });
     }
 
-    // 2. Validate worker owns this job (for other states like ON_THE_WAY, ARRIVED, COMPLETED)
-    if (booking.status !== 'PENDING_ASSIGNMENT' && booking.worker_id !== workerId) {
+    // 2. Validate Partners owns this job (for other states like ON_THE_WAY, ARRIVED, COMPLETED)
+    if (booking.status !== 'PENDING_ASSIGNMENT' && booking.Partners_id !== PartnersId) {
       return NextResponse.json({ error: 'Access denied.' }, { status: 403 });
     }
 
     const currentStatus = booking.status;
     let targetBookingStatus = '';
-    let targetWorkerStatus = '';
+    let targetPartnersStatus = '';
 
     if (status === 'ON_THE_WAY') {
-      if (currentStatus !== 'WORKER_ACCEPTED') {
+      if (currentStatus !== 'Partners_ACCEPTED') {
         return NextResponse.json({ error: 'Cannot start journey yet.' }, { status: 400 });
       }
       targetBookingStatus = 'ON_THE_WAY';
@@ -206,7 +206,7 @@ export async function PATCH(
         return NextResponse.json({ error: 'Cannot complete work before it has started.' }, { status: 400 });
       }
       targetBookingStatus = 'COMPLETED';
-      targetWorkerStatus = 'ONLINE';
+      targetPartnersStatus = 'ONLINE';
 
     } else {
       return NextResponse.json({ error: 'Invalid status update request.' }, { status: 400 });
@@ -242,17 +242,17 @@ export async function PATCH(
       }
     }
 
-    // Update worker status if required
-    if (targetWorkerStatus) {
-      const { error: workerUpdateErr } = await supabaseAdmin
-        .from('workers')
+    // Update Partners status if required
+    if (targetPartnersStatus) {
+      const { error: PartnersUpdateErr } = await supabaseAdmin
+        .from('Partnerss')
         .update({
-          status: targetWorkerStatus,
+          status: targetPartnersStatus,
           updated_at: new Date().toISOString()
         })
-        .eq('id', workerId);
+        .eq('id', PartnersId);
 
-      if (workerUpdateErr) throw workerUpdateErr;
+      if (PartnersUpdateErr) throw PartnersUpdateErr;
     }
 
     // Send customer notification
@@ -260,11 +260,11 @@ export async function PATCH(
     let notificationBody = '';
 
     if (status === 'ON_THE_WAY') {
-      notificationTitle = 'captain En Route';
-      notificationBody = 'Your captain is on the way to your location.';
+      notificationTitle = 'partner En Route';
+      notificationBody = 'Your partner is on the way to your location.';
     } else if (status === 'ARRIVED') {
-      notificationTitle = 'captain Arrived';
-      notificationBody = 'Your captain has arrived. Share your OTP to begin the service.';
+      notificationTitle = 'partner Arrived';
+      notificationBody = 'Your partner has arrived. Share your OTP to begin the service.';
     } else if (status === 'COMPLETED') {
       notificationTitle = 'Service Request Completed';
       notificationBody = 'Your home service booking has been marked completed. Thank you!';
@@ -272,7 +272,7 @@ export async function PATCH(
 
     await dispatchNotification({
       userId: booking.customer_id,
-      type: status === 'COMPLETED' ? 'JOB_COMPLETED' : 'WORKER_ARRIVING',
+      type: status === 'COMPLETED' ? 'JOB_COMPLETED' : 'Partners_ARRIVING',
       title: notificationTitle,
       body: notificationBody
     });

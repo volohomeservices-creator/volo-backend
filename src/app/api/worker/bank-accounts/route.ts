@@ -10,14 +10,14 @@ import { encryptBankAccount, decryptBankAccount } from '@/lib/settlement-engine'
 
 export async function GET(request: Request) {
   try {
-    const session = await requireRole(request, 'worker');
+    const session = await requireRole(request, 'Partners');
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    // Fetch the worker's primary bank account
+    // Fetch the Partners's primary bank account
     let { data, error } = await supabaseAdmin
-      .from('worker_bank_accounts')
-      .select('id, worker_id, account_holder_name, bank_name, branch, account_type, account_last_four, ifsc_code, upi_id, is_verified, verification_status, is_primary, created_at, updated_at')
-      .eq('worker_id', session.user_id)
+      .from('Partners_bank_accounts')
+      .select('id, Partners_id, account_holder_name, bank_name, branch, account_type, account_last_four, ifsc_code, upi_id, is_verified, verification_status, is_primary, created_at, updated_at')
+      .eq('Partners_id', session.user_id)
       .eq('is_primary', true)
       .maybeSingle();
 
@@ -26,9 +26,9 @@ export async function GET(request: Request) {
     // Fallback if no account has is_primary=true yet
     if (!data) {
       const { data: fallback } = await supabaseAdmin
-        .from('worker_bank_accounts')
-        .select('id, worker_id, account_holder_name, bank_name, branch, account_type, account_last_four, ifsc_code, upi_id, is_verified, verification_status, is_primary, created_at, updated_at')
-        .eq('worker_id', session.user_id)
+        .from('Partners_bank_accounts')
+        .select('id, Partners_id, account_holder_name, bank_name, branch, account_type, account_last_four, ifsc_code, upi_id, is_verified, verification_status, is_primary, created_at, updated_at')
+        .eq('Partners_id', session.user_id)
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -65,7 +65,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await requireRole(request, 'worker');
+    const session = await requireRole(request, 'Partners');
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { data: body, errorResponse } = await validateBody(request, z.any());
@@ -81,8 +81,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Account Holder Name must be between 2 and 100 characters.' }, { status: 400 });
     }
     if (!/^[a-zA-Z\s.\-']+$/.test(rawHolder) || !/[a-zA-Z]/.test(rawHolder)) {
-      return NextResponse.json({ 
-        error: 'Account Holder Name contains invalid characters. Numbers, emojis, and special symbols are not allowed.' 
+      return NextResponse.json({
+        error: 'Account Holder Name contains invalid characters. Numbers, emojis, and special symbols are not allowed.'
       }, { status: 400 });
     }
 
@@ -93,8 +93,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Bank Account Number is required.' }, { status: 400 });
     }
     if (!/^\d{9,18}$/.test(cleanAccountNo)) {
-      return NextResponse.json({ 
-        error: 'Invalid Bank Account Number. Must be between 9 and 18 digits (numbers only, no spaces or hyphens).' 
+      return NextResponse.json({
+        error: 'Invalid Bank Account Number. Must be between 9 and 18 digits (numbers only, no spaces or hyphens).'
       }, { status: 400 });
     }
 
@@ -113,8 +113,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'IFSC Code is required.' }, { status: 400 });
     }
     if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
-      return NextResponse.json({ 
-        error: 'Invalid IFSC format. Expected 11 characters starting with 4 letters followed by 0 (e.g. HDFC0001234).' 
+      return NextResponse.json({
+        error: 'Invalid IFSC format. Expected 11 characters starting with 4 letters followed by 0 (e.g. HDFC0001234).'
       }, { status: 400 });
     }
 
@@ -129,8 +129,8 @@ export async function POST(request: Request) {
       clearTimeout(timeoutId);
 
       if (ifscRes.status === 404) {
-        return NextResponse.json({ 
-          error: `IFSC code "${cleanIfsc}" does not exist. Please check your bank passbook/cheque.` 
+        return NextResponse.json({
+          error: `IFSC code "${cleanIfsc}" does not exist. Please check your bank passbook/cheque.`
         }, { status: 400 });
       }
 
@@ -154,9 +154,9 @@ export async function POST(request: Request) {
 
     // 7. EDIT / SINGLE PRIMARY ACCOUNT ENFORCEMENT
     const { data: existingAccount } = await supabaseAdmin
-      .from('worker_bank_accounts')
+      .from('Partners_bank_accounts')
       .select('id, ifsc_code, account_last_four, account_number_encrypted, is_verified, verification_status')
-      .eq('worker_id', session.user_id)
+      .eq('Partners_id', session.user_id)
       .maybeSingle();
 
     // Optional UPI VPA
@@ -201,10 +201,10 @@ export async function POST(request: Request) {
       }
 
       const { data: updated, error: updateError } = await supabaseAdmin
-        .from('worker_bank_accounts')
+        .from('Partners_bank_accounts')
         .update(updatePayload)
         .eq('id', existingAccount.id)
-        .select('id, worker_id, account_holder_name, bank_name, branch, account_type, account_last_four, ifsc_code, is_verified, verification_status, is_primary, created_at')
+        .select('id, Partners_id, account_holder_name, bank_name, branch, account_type, account_last_four, ifsc_code, is_verified, verification_status, is_primary, created_at')
         .single();
 
       if (updateError) {
@@ -214,7 +214,7 @@ export async function POST(request: Request) {
       newAccount = updated;
     } else {
       const insertPayload: any = {
-        worker_id: session.user_id,
+        Partners_id: session.user_id,
         account_holder_name: rawHolder,
         bank_name: resolvedBankName,
         branch: isUpiValid ? `UPI:${rawUpi}` : resolvedBranch,
@@ -232,9 +232,9 @@ export async function POST(request: Request) {
       }
 
       const { data: inserted, error: insertError } = await supabaseAdmin
-        .from('worker_bank_accounts')
+        .from('Partners_bank_accounts')
         .insert(insertPayload)
-        .select('id, worker_id, account_holder_name, bank_name, branch, account_type, account_last_four, ifsc_code, is_verified, verification_status, is_primary, created_at')
+        .select('id, Partners_id, account_holder_name, bank_name, branch, account_type, account_last_four, ifsc_code, is_verified, verification_status, is_primary, created_at')
         .single();
 
       if (insertError) {
@@ -244,10 +244,10 @@ export async function POST(request: Request) {
       newAccount = inserted;
     }
 
-    // Sync with workers table so KYC page and admin worker view stay 100% updated
+    // Sync with Partnerss table so KYC page and admin Partners view stay 100% updated
     try {
       await supabaseAdmin
-        .from('workers')
+        .from('Partnerss')
         .update({
           bank_account_name: rawHolder,
           bank_account_number: cleanAccountNo,
@@ -256,14 +256,14 @@ export async function POST(request: Request) {
         })
         .eq('id', session.user_id);
     } catch (syncErr) {
-      console.error('[Worker Bank Sync Error]:', syncErr);
+      console.error('[Partners Bank Sync Error]:', syncErr);
     }
 
     // 8. AUDIT LOG (NEVER LOG FULL ACCOUNT NUMBERS)
     await logAuditAction({
       admin_id: session.user_id,
       action: AuditAction.BANK_ACCOUNT_ADDED,
-      target_type: 'worker_bank_accounts',
+      target_type: 'Partners_bank_accounts',
       target_id: newAccount.id,
       metadata: {
         bank_name: resolvedBankName,
@@ -313,7 +313,7 @@ export async function POST(request: Request) {
 // Quick UPI ID linking / updating handler
 export async function PATCH(request: Request) {
   try {
-    const session = await requireRole(request, 'worker');
+    const session = await requireRole(request, 'Partners');
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await request.json();
@@ -322,43 +322,43 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: 'UPI ID is required.' }, { status: 400 });
     }
     if (!/^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/.test(rawUpi)) {
-      return NextResponse.json({ 
-        error: 'Invalid UPI ID format. Expected format like mobile@upi, name@okaxis, etc.' 
+      return NextResponse.json({
+        error: 'Invalid UPI ID format. Expected format like mobile@upi, name@okaxis, etc.'
       }, { status: 400 });
     }
 
     let { data: account } = await supabaseAdmin
-      .from('worker_bank_accounts')
+      .from('Partners_bank_accounts')
       .select('id, branch')
-      .eq('worker_id', session.user_id)
+      .eq('Partners_id', session.user_id)
       .order('is_primary', { ascending: false })
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
 
     if (!account) {
-      return NextResponse.json({ 
-        error: 'Please register your bank account first before linking your UPI ID.' 
+      return NextResponse.json({
+        error: 'Please register your bank account first before linking your UPI ID.'
       }, { status: 400 });
     }
 
     // Try updating upi_id column
     const { error: upiColErr } = await supabaseAdmin
-      .from('worker_bank_accounts')
+      .from('Partners_bank_accounts')
       .update({ upi_id: rawUpi, updated_at: new Date().toISOString() })
       .eq('id', account.id);
 
     if (upiColErr) {
       await supabaseAdmin
-        .from('worker_bank_accounts')
+        .from('Partners_bank_accounts')
         .update({ branch: `UPI:${rawUpi}`, updated_at: new Date().toISOString() })
         .eq('id', account.id);
     }
 
-    return NextResponse.json({ 
-      success: true, 
-      message: 'UPI ID linked successfully for instant settlements.', 
-      upi_id: rawUpi 
+    return NextResponse.json({
+      success: true,
+      message: 'UPI ID linked successfully for instant settlements.',
+      upi_id: rawUpi
     });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });

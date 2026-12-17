@@ -7,8 +7,8 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await requireRole(request, 'worker');
-    const workerId = session.user_id;
+    const session = await requireRole(request, 'Partners');
+    const PartnersId = session.user_id;
     const { id } = await params;
 
     // 1. Fetch booking row
@@ -22,13 +22,13 @@ export async function POST(
       return NextResponse.json({ error: 'Booking not found.' }, { status: 404 });
     }
 
-    // 2. Validate worker owns this assigned job OR is in the broadcast group
-    if (booking.status === 'WORKER_ASSIGNED') {
-      if (booking.worker_id !== workerId) {
+    // 2. Validate Partners owns this assigned job OR is in the broadcast group
+    if (booking.status === 'Partners_ASSIGNED') {
+      if (booking.Partners_id !== PartnersId) {
         return NextResponse.json({ error: 'Access denied.' }, { status: 403 });
       }
 
-      // Check 5-minute assignment buffer for worker rejection
+      // Check 5-minute assignment buffer for Partners rejection
       const assignedAtTime = new Date(booking.updated_at).getTime();
       const elapsedMs = Date.now() - assignedAtTime;
       const bufferMs = 5 * 60 * 1000;
@@ -43,7 +43,7 @@ export async function POST(
       const { error: bookingUpdateErr } = await supabaseAdmin
         .from('bookings')
         .update({
-          worker_id: null,
+          Partners_id: null,
           status: 'PENDING_ASSIGNMENT',
           updated_at: new Date().toISOString()
         })
@@ -51,19 +51,19 @@ export async function POST(
 
       if (bookingUpdateErr) throw bookingUpdateErr;
 
-      const { error: workerUpdateErr } = await supabaseAdmin
-        .from('workers')
+      const { error: PartnersUpdateErr } = await supabaseAdmin
+        .from('Partnerss')
         .update({
           status: 'ONLINE',
           updated_at: new Date().toISOString()
         })
-        .eq('id', workerId);
+        .eq('id', PartnersId);
 
-      if (workerUpdateErr) throw workerUpdateErr;
+      if (PartnersUpdateErr) throw PartnersUpdateErr;
 
       // Add to rejections
       const { rejectBooking } = await import('@/lib/assignment-engine');
-      await rejectBooking(id, workerId, 'MANUAL_DECLINED_BY_WORKER');
+      await rejectBooking(id, PartnersId, 'MANUAL_DECLINED_BY_Partners');
 
       return NextResponse.json({ success: true, message: 'Job rejected.' });
     }
@@ -72,18 +72,18 @@ export async function POST(
       // Verify they are in the broadcast group
       const { data: queue } = await supabaseAdmin
         .from('assignment_queue')
-        .select('all_notified_workers')
+        .select('all_notified_Partnerss')
         .eq('booking_id', id)
         .single();
 
-      const wasNotified = queue?.all_notified_workers?.includes(workerId);
+      const wasNotified = queue?.all_notified_Partnerss?.includes(PartnersId);
       if (!wasNotified) {
         return NextResponse.json({ error: 'Access denied. Not in broadcast group.' }, { status: 403 });
       }
 
       // Add to rejections & advance group if all rejected
       const { rejectBooking } = await import('@/lib/assignment-engine');
-      await rejectBooking(id, workerId, 'BROADCAST_DECLINED_BY_WORKER');
+      await rejectBooking(id, PartnersId, 'BROADCAST_DECLINED_BY_Partners');
 
       return NextResponse.json({ success: true, message: 'Broadcast offer declined.' });
     }

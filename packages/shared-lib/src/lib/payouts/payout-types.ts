@@ -10,7 +10,7 @@ export enum PayoutStatus {
 
 export interface PayoutRecord {
   id: string;
-  worker_id: string;
+  Partners_id: string;
   settlement_batch_id: string | null;
   settlement_ledger_id: string | null;
   amount: number;
@@ -48,7 +48,7 @@ export interface PayoutProviderConfig {
 }
 
 export interface PayoutProvider {
-  createContact(workerId: string, name: string, email: string, phone: string): Promise<string>;
+  createContact(PartnersId: string, name: string, email: string, phone: string): Promise<string>;
   createFundAccount(contactId: string, bankAccountDetails: any): Promise<string>;
   createPayout(fundAccountId: string, amount: number, referenceId: string, bankAccountDetails?: any, preferredMode?: 'upi' | 'banktransfer' | 'auto'): Promise<{ providerPayoutId: string; status: string; utr?: string | null; isLive?: boolean; failureReason?: string | null }>;
   fetchPayoutStatus(providerPayoutId: string): Promise<{ status: string; utr: string | null; failureReason: string | null }>;

@@ -144,12 +144,12 @@ export async function finalizeBookingFinancials(bookingId: string): Promise<bool
     // 1. Fetch booking details
     const { data: booking, error: bookingErr } = await supabaseAdmin
       .from('bookings')
-      .select('id, customer_id, worker_id, total_amount, payment_mode, service_items(category_id)')
+      .select('id, customer_id, Partners_id, total_amount, payment_mode, service_items(category_id)')
       .eq('id', bookingId)
       .single();
 
-    if (bookingErr || !booking || !booking.worker_id) {
-      throw bookingErr || new Error('Booking or Worker not found');
+    if (bookingErr || !booking || !booking.Partners_id) {
+      throw bookingErr || new Error('Booking or Partners not found');
     }
 
     const categoryId = (booking as any).service_items?.category_id || null;
@@ -157,12 +157,12 @@ export async function finalizeBookingFinancials(bookingId: string): Promise<bool
 
     // 2. Calculate Commission
     const commissionAmount = await calculateCommission(amount, categoryId);
-    const workerShare = amount - commissionAmount;
+    const PartnersShare = amount - commissionAmount;
 
     // 3. Process according to payment mode
     if (booking.payment_mode === 'COD') {
-      // Worker collected cash. Deduct commission from their wallet.
-      const deductResult = await deductCommission(booking.worker_id, booking.id, commissionAmount);
+      // Partners collected cash. Deduct commission from their wallet.
+      const deductResult = await deductCommission(booking.Partners_id, booking.id, commissionAmount);
       if (!deductResult.success) {
         throw new Error(`Failed to deduct commission: ${deductResult.error}`);
       }
@@ -175,13 +175,13 @@ export async function finalizeBookingFinancials(bookingId: string): Promise<bool
         status: 'SUCCESS',
         amount: amount,
         admin_commission: commissionAmount,
-        worker_share: workerShare,
+        Partners_share: PartnersShare,
         paid_at: new Date().toISOString()
       });
 
       // Insert settlement ledger (marked as PENDING with 0 net payout because cash was already collected)
       await supabaseAdmin.from('settlement_ledger').insert({
-        worker_id: booking.worker_id,
+        Partners_id: booking.Partners_id,
         booking_id: booking.id,
         gross_amount: amount,
         commission_amount: commissionAmount,
@@ -196,18 +196,18 @@ export async function finalizeBookingFinancials(bookingId: string): Promise<bool
         .from('payments')
         .update({
           admin_commission: commissionAmount,
-          worker_share: workerShare,
+          Partners_share: PartnersShare,
           status: 'SUCCESS'
         })
         .eq('booking_id', booking.id);
 
-      // Insert settlement ledger (marked as PENDING to pay the worker later)
+      // Insert settlement ledger (marked as PENDING to pay the Partners later)
       await supabaseAdmin.from('settlement_ledger').insert({
-        worker_id: booking.worker_id,
+        Partners_id: booking.Partners_id,
         booking_id: booking.id,
         gross_amount: amount,
         commission_amount: commissionAmount,
-        net_amount: workerShare,
+        net_amount: PartnersShare,
         status: 'PENDING'
       });
     }
@@ -218,7 +218,7 @@ export async function finalizeBookingFinancials(bookingId: string): Promise<bool
       .update({ status: 'PAID' })
       .eq('booking_id', booking.id);
 
-    // 5. Automatic Referral Processing and Wallet Deposit (Customer & Captain)
+    // 5. Automatic Referral Processing and Wallet Deposit (Customer & Partners)
     try {
       const { processBookingCompletionReferrals } = await import('./wallet-engine');
       await processBookingCompletionReferrals(booking.id);

@@ -28,7 +28,7 @@ export async function GET(request: Request) {
       .from('payouts')
       .select(`
         id,
-        worker_id,
+        Partners_id,
         amount,
         status,
         provider,
@@ -41,7 +41,7 @@ export async function GET(request: Request) {
         processed_at,
         created_at,
         updated_at,
-        workers:worker_id(
+        Partnerss:Partners_id(
           id,
           users:id(full_name, phone)
         )

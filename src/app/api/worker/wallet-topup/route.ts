@@ -10,13 +10,13 @@ const TopUpSchema = z.object({
 });
 
 /**
- * POST /api/worker/wallet-topup
- * Creates a Razorpay order for the captain to add funds to their commission wallet.
+ * POST /api/Partners/wallet-topup
+ * Creates a Razorpay order for the partner to add funds to their commission wallet.
  */
 export async function POST(request: Request) {
   try {
-    const session = await requireRole(request, 'worker');
-    const workerId = session.user_id;
+    const session = await requireRole(request, 'Partners');
+    const PartnersId = session.user_id;
 
     const { data: body, errorResponse } = await validateBody(request, TopUpSchema);
     if (errorResponse) return errorResponse;
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
     const { data: minTopupSetting } = await supabaseAdmin
       .from('platform_settings')
       .select('value')
-      .eq('key', 'min_worker_wallet_topup')
+      .eq('key', 'min_Partners_wallet_topup')
       .maybeSingle();
 
     const minTopup = minTopupSetting ? Number(minTopupSetting.value) || 100 : 100;
@@ -38,17 +38,17 @@ export async function POST(request: Request) {
       );
     }
 
-    // 1. Get or create worker wallet
+    // 1. Get or create Partners wallet
     let { data: wallet } = await supabaseAdmin
-      .from('worker_wallets')
+      .from('Partners_wallets')
       .select('*')
-      .eq('worker_id', workerId)
+      .eq('Partners_id', PartnersId)
       .maybeSingle();
 
     if (!wallet) {
       const { data: newWallet } = await supabaseAdmin
-        .from('worker_wallets')
-        .insert({ worker_id: workerId, balance: 0.00, minimum_balance: -500.00 })
+        .from('Partners_wallets')
+        .insert({ Partners_id: PartnersId, balance: 0.00, minimum_balance: -500.00 })
         .select('*')
         .single();
       wallet = newWallet;
@@ -59,24 +59,24 @@ export async function POST(request: Request) {
     }
 
     // 2. Create Razorpay order via the shared payment provider
-    const receiptId = `wlt_${workerId.slice(0, 8)}_${Date.now()}`;
+    const receiptId = `wlt_${PartnersId.slice(0, 8)}_${Date.now()}`;
     const order = await paymentProvider.createOrder({
       amount: Math.round(amount * 100), // paise
       currency: 'INR',
       receiptId,
       notes: {
-        worker_id: workerId,
+        Partners_id: PartnersId,
         purpose: 'wallet_topup',
       },
     });
 
     // 3. Store a pending wallet_topup record so we can verify later
     await supabaseAdmin.from('wallet_topup_orders').insert({
-      worker_id: workerId,
+      Partners_id: PartnersId,
       razorpay_order_id: order.id,
       amount: amount,
       status: 'PENDING',
-    }).then(() => {}).catch(async () => {
+    }).then(() => { }).catch(async () => {
       // Table might not exist yet. Create the pending record in wallet_transactions instead with PENDING status.
       // We'll use a separate approach — store the intent in a lightweight way.
     });

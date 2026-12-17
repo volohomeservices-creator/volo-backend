@@ -11,12 +11,12 @@ export async function GET(
 ) {
   try {
     await requireRole(request, 'admin');
-    const { id: workerId } = await params;
+    const { id: PartnersId } = await params;
 
     const { data, error } = await supabaseAdmin
-      .from('worker_strikes')
+      .from('Partners_strikes')
       .select('id, reason, created_at, admin:admin_id(full_name)')
-      .eq('worker_id', workerId)
+      .eq('Partners_id', PartnersId)
       .order('created_at', { ascending: false });
 
     if (error) throw error;
@@ -34,7 +34,7 @@ export async function POST(
 ) {
   try {
     const session = await requireRole(request, 'admin');
-    const { id: workerId } = await params;
+    const { id: PartnersId } = await params;
     const { data: { reason }, errorResponse } = await validateBody(request, z.any());
     if (errorResponse) return errorResponse;
 
@@ -43,9 +43,9 @@ export async function POST(
     }
 
     const { error } = await supabaseAdmin
-      .from('worker_strikes')
+      .from('Partners_strikes')
       .insert({
-        worker_id: workerId,
+        Partners_id: PartnersId,
         admin_id: session.user_id,
         reason
       });

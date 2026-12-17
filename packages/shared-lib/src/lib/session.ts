@@ -4,7 +4,7 @@ import { supabaseAdmin } from './supabase-server';
 
 export interface SessionPayload {
   firebase_uid: string | null;
-  role: 'customer' | 'worker' | 'admin';
+  role: 'customer' | 'Partners' | 'admin';
   user_id: string; // Supabase users.id (UUID)
   iat?: number;
   exp?: number;
@@ -12,14 +12,13 @@ export interface SessionPayload {
 
 const getSecretKey = (): Uint8Array => {
   const secret = process.env.SESSION_SECRET;
+  const isProd = process.env.NODE_ENV === 'production';
 
-  if (!secret) {
-    console.warn('[Session Security] Warning: SESSION_SECRET is missing from environment variables. Using fallback secret.');
-    return new TextEncoder().encode('dev_session_secret_fallback_must_be_32_chars_long');
-  }
-
-  if (secret.length < 32 || secret.includes('placeholder')) {
-    console.warn('[Session Security] Warning: SESSION_SECRET must be at least 32 characters long and not contain placeholders. Using fallback secret.');
+  if (!secret || secret.trim().length < 32 || secret.includes('placeholder')) {
+    if (isProd) {
+      throw new Error('[Session Security] CRITICAL: SESSION_SECRET must be set and at least 32 characters in production.');
+    }
+    console.warn('[Session Security] Warning: SESSION_SECRET is missing or invalid. Using development fallback secret.');
     return new TextEncoder().encode('dev_session_secret_fallback_must_be_32_chars_long');
   }
 
@@ -31,7 +30,7 @@ const SESSION_CONFIG = {
     accessTokenTTL: 180 * 24 * 60 * 60,   // 180 days
     refreshTokenTTL: 180 * 24 * 60 * 60,  // 180 days
   },
-  worker: {
+  Partners: {
     accessTokenTTL: 90 * 24 * 60 * 60,    // 90 days
     refreshTokenTTL: 90 * 24 * 60 * 60,   // 90 days
   },
@@ -250,7 +249,7 @@ export async function verifySessionCookie(token: string): Promise<SessionPayload
           await sessionsTableUpdate
             .update({ last_activity: new Date().toISOString() })
             .eq('access_token_hash', tokenHash);
-        } catch {}
+        } catch { }
       })();
     }
 

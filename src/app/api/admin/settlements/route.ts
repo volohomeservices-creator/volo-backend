@@ -21,12 +21,12 @@ export async function GET(request: Request) {
       .select('*')
       .order('created_at', { ascending: false });
 
-    // 2. Fetch ledger with workers and bookings
+    // 2. Fetch ledger with Partnerss and bookings
     const { data: ledgerData } = await supabaseAdmin
       .from('settlement_ledger')
       .select(`
         id,
-        worker_id,
+        Partners_id,
         booking_id,
         gross_amount,
         commission_amount,
@@ -35,7 +35,7 @@ export async function GET(request: Request) {
         created_at,
         settlement_batch_id,
         updated_at,
-        workers:worker_id(
+        Partnerss:Partners_id(
           id,
           rating,
           users:id(full_name, phone)
@@ -49,12 +49,12 @@ export async function GET(request: Request) {
       .order('created_at', { ascending: false })
       .limit(100);
 
-    // Fallback if workers join syntax differs
+    // Fallback if Partnerss join syntax differs
     let finalLedger = ledgerData;
     if (!ledgerData || ledgerData.length === 0) {
       const { data: rawLedger } = await supabaseAdmin
         .from('settlement_ledger')
-        .select('*, workers(users(full_name, phone))')
+        .select('*, Partnerss(users(full_name, phone))')
         .order('created_at', { ascending: false })
         .limit(100);
       finalLedger = rawLedger || [];
@@ -173,10 +173,10 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
-    return NextResponse.json({ 
-      success: true, 
-      message: 'Settlement batch updated successfully', 
-      batch: data 
+    return NextResponse.json({
+      success: true,
+      message: 'Settlement batch updated successfully',
+      batch: data
     });
   } catch (error: any) {
     console.error('Admin update batch error:', error);
@@ -235,9 +235,9 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: delErr.message }, { status: 400 });
     }
 
-    return NextResponse.json({ 
-      success: true, 
-      message: `Batch ${batch.batch_reference} deleted successfully. Associated ledger items have been reverted to PENDING.` 
+    return NextResponse.json({
+      success: true,
+      message: `Batch ${batch.batch_reference} deleted successfully. Associated ledger items have been reverted to PENDING.`
     });
   } catch (error: any) {
     console.error('Admin delete batch error:', error);

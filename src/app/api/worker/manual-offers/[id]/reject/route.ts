@@ -9,7 +9,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await requireRole(request, 'worker');
+    const session = await requireRole(request, 'Partners');
     const { id: offerId } = await params;
     const { data: { reason }, errorResponse } = await validateBody(request, z.any());
     if (errorResponse) return errorResponse;
@@ -26,7 +26,7 @@ export async function POST(
     });
 
   } catch (error: any) {
-    console.error('[Worker Reject API] Error:', error);
+    console.error('[Partners Reject API] Error:', error);
     return NextResponse.json(
       { error: error.message || 'Internal server error' },
       { status: error.status || 500 }

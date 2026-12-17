@@ -24,31 +24,31 @@ export class PayoutService {
     // 1. Fetch settlements in the batch
     const { data: settlements, error: fetchErr } = await supabaseAdmin
       .from('settlement_ledger')
-      .select('id, worker_id, net_amount')
+      .select('id, Partners_id, net_amount')
       .eq('settlement_batch_id', batchId);
 
     if (fetchErr) throw fetchErr;
     if (!settlements || settlements.length === 0) return { success: true, count: 0 };
 
-    // Group settlements by worker_id to consolidate earnings into 1 payout per worker per batch
-    const workerTotals = new Map<string, { totalAmount: number; ledgerIds: string[] }>();
+    // Group settlements by Partners_id to consolidate earnings into 1 payout per Partners per batch
+    const PartnersTotals = new Map<string, { totalAmount: number; ledgerIds: string[] }>();
     for (const s of settlements) {
       const net = Number(s.net_amount || 0);
       if (net <= 0) continue;
-      const current = workerTotals.get(s.worker_id) || { totalAmount: 0, ledgerIds: [] };
+      const current = PartnersTotals.get(s.Partners_id) || { totalAmount: 0, ledgerIds: [] };
       current.totalAmount += net;
       current.ledgerIds.push(s.id);
-      workerTotals.set(s.worker_id, current);
+      PartnersTotals.set(s.Partners_id, current);
     }
 
     let createdCount = 0;
 
-    for (const [workerId, item] of workerTotals.entries()) {
+    for (const [PartnersId, item] of PartnersTotals.entries()) {
       const roundedAmount = Number(item.totalAmount.toFixed(2));
       if (roundedAmount <= 0) continue;
 
       const insertData: any = {
-        worker_id: workerId,
+        Partners_id: PartnersId,
         settlement_batch_id: batchId,
         settlement_ledger_id: item.ledgerIds[0],
         amount: roundedAmount,
@@ -57,7 +57,7 @@ export class PayoutService {
 
       try {
         insertData.settlement_ledger_ids = item.ledgerIds;
-      } catch {}
+      } catch { }
 
       const { data: payout, error: insertErr } = await supabaseAdmin
         .from('payouts')
@@ -99,7 +99,7 @@ export class PayoutService {
     const isLive = process.env.CASHFREE_LIVE_PAYOUTS_ENABLED === 'true';
     const { data: payouts, error: fetchErr } = await supabaseAdmin
       .from('payouts')
-      .select('id, worker_id, amount, settlement_ledger_id, status, retry_count, provider_reference')
+      .select('id, Partners_id, amount, settlement_ledger_id, status, retry_count, provider_reference')
       .eq('settlement_batch_id', batchId);
 
     if (fetchErr) throw fetchErr;
@@ -115,18 +115,18 @@ export class PayoutService {
       await this.queuePayoutsForBatch(batchId, adminId);
       const { data: requeued } = await supabaseAdmin
         .from('payouts')
-        .select('id, worker_id, amount, settlement_ledger_id, status, retry_count, provider_reference')
+        .select('id, Partners_id, amount, settlement_ledger_id, status, retry_count, provider_reference')
         .eq('settlement_batch_id', batchId)
         .in('status', [PayoutStatus.READY_FOR_PAYOUT, PayoutStatus.QUEUED, PayoutStatus.PENDING]);
       actionablePayouts = requeued || [];
     }
 
     if (!actionablePayouts || actionablePayouts.length === 0) {
-      return { 
-        success: false, 
-        processedCount: 0, 
-        failedCount: 0, 
-        message: 'No pending payouts found for this batch. All disbursements may already be completed.' 
+      return {
+        success: false,
+        processedCount: 0,
+        failedCount: 0,
+        message: 'No pending payouts found for this batch. All disbursements may already be completed.'
       };
     }
 
@@ -141,10 +141,10 @@ export class PayoutService {
         const lockUntil = new Date(now.getTime() + 5 * 60 * 1000).toISOString();
         const { data: locked, error: lockErr } = await supabaseAdmin
           .from('payouts')
-          .update({ 
+          .update({
             execution_lock_until: lockUntil,
             status: PayoutStatus.PROCESSING,
-            updated_at: now.toISOString() 
+            updated_at: now.toISOString()
           })
           .eq('id', payout.id)
           .select('id')
@@ -156,17 +156,17 @@ export class PayoutService {
         }
 
         let { data: bankAccount } = await supabaseAdmin
-          .from('worker_bank_accounts')
+          .from('Partners_bank_accounts')
           .select('*')
-          .eq('worker_id', payout.worker_id)
+          .eq('Partners_id', payout.Partners_id)
           .eq('is_primary', true)
           .maybeSingle();
 
         if (!bankAccount) {
           const { data: fallbackBank } = await supabaseAdmin
-            .from('worker_bank_accounts')
+            .from('Partners_bank_accounts')
             .select('*')
-            .eq('worker_id', payout.worker_id)
+            .eq('Partners_id', payout.Partners_id)
             .order('created_at', { ascending: false })
             .limit(1)
             .maybeSingle();
@@ -174,14 +174,14 @@ export class PayoutService {
         }
 
         if (!bankAccount) {
-          throw new Error('Worker does not have a registered bank account for settlement.');
+          throw new Error('Partners does not have a registered bank account for settlement.');
         }
 
         // Directly query the user details (phone, email, full_name)
         const { data: userRecord } = await supabaseAdmin
           .from('users')
           .select('full_name, email, phone')
-          .eq('id', payout.worker_id)
+          .eq('id', payout.Partners_id)
           .maybeSingle();
 
         const userName = userRecord?.full_name || bankAccount?.account_holder_name || 'Service Partner';
@@ -195,12 +195,12 @@ export class PayoutService {
           account_holder_name: userName,
         };
 
-        const contactId = await this.getProvider().createContact(payout.worker_id, userName, userEmail, userPhone);
+        const contactId = await this.getProvider().createContact(payout.Partners_id, userName, userEmail, userPhone);
         const fundAccountId = await this.getProvider().createFundAccount(contactId, bankAccountWithContact);
 
         if (bankAccount) {
           await supabaseAdmin
-            .from('worker_bank_accounts')
+            .from('Partners_bank_accounts')
             .update({
               beneficiary_id: fundAccountId,
               provider_contact_id: contactId,
@@ -212,9 +212,9 @@ export class PayoutService {
 
         const preferredMode = options?.preferredMode || 'upi';
         const transferResult = await this.getProvider().createPayout(
-          fundAccountId, 
-          Number(payout.amount), 
-          payout.id, 
+          fundAccountId,
+          Number(payout.amount),
+          payout.id,
           bankAccountWithContact,
           preferredMode
         );
@@ -249,7 +249,7 @@ export class PayoutService {
             status: transferResult.status
           });
 
-        // Synchronize all associated settlement_ledger records for this worker in this batch
+        // Synchronize all associated settlement_ledger records for this Partners in this batch
         await supabaseAdmin
           .from('settlement_ledger')
           .update({
@@ -261,10 +261,10 @@ export class PayoutService {
             updated_at: new Date().toISOString()
           })
           .eq('settlement_batch_id', batchId)
-          .eq('worker_id', payout.worker_id);
+          .eq('Partners_id', payout.Partners_id);
 
         await dispatchNotification({
-          userId: payout.worker_id,
+          userId: payout.Partners_id,
           type: 'PAYOUT_INITIATED' as any,
           title: isSuccess ? 'Settlement Completed' : 'Settlement Initiated',
           body: `Transfer of ₹${Number(payout.amount).toFixed(2)} ${isSuccess ? 'has been deposited into' : 'is being processed for'} your bank account.`
@@ -351,7 +351,7 @@ export class PayoutService {
     // 1. Fetch non-terminal or unconfirmed payouts: PROCESSING, QUEUED, or FAILED
     const { data: pendingPayouts } = await supabaseAdmin
       .from('payouts')
-      .select('id, provider, provider_reference, settlement_ledger_id, worker_id, amount, status')
+      .select('id, provider, provider_reference, settlement_ledger_id, Partners_id, amount, status')
       .in('status', [PayoutStatus.PROCESSING, PayoutStatus.QUEUED, PayoutStatus.FAILED]);
 
     if (!pendingPayouts || pendingPayouts.length === 0) {
@@ -408,7 +408,7 @@ export class PayoutService {
           }
 
           await dispatchNotification({
-            userId: p.worker_id,
+            userId: p.Partners_id,
             type: 'PAYOUT_INITIATED' as any,
             title: 'Payout Confirmed',
             body: `Your settlement of ₹${Number(p.amount).toFixed(2)} has been confirmed with UTR: ${statusResult.utr || 'Direct Transfer'}.`

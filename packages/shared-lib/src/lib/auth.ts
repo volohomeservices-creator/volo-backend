@@ -41,7 +41,7 @@ export async function requireSession(req: Request | NextRequest): Promise<Sessio
 
 export async function requireRole(
   req: Request | NextRequest,
-  role: 'customer' | 'worker' | 'admin'
+  role: 'customer' | 'Partners' | 'admin'
 ): Promise<SessionPayload> {
   const session = await requireSession(req);
   if (session.role !== role) {

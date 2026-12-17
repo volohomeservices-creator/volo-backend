@@ -124,6 +124,13 @@ export async function POST(request: Request) {
             })
             .eq('id', user_id);
         } else {
+          const errText = `${insertErr?.message || ''} ${insertErr?.details || ''}`.toLowerCase();
+          if (insertErr?.code === '23505' && errText.includes('email')) {
+            return NextResponse.json({
+              error: 'EMAIL_ALREADY_EXISTS',
+              message: 'This email address is already registered with another account. Please use a different email address.'
+            }, { status: 409 });
+          }
           return NextResponse.json({ error: 'Failed to create user record', details: insertErr?.message }, { status: 500 });
         }
       } else {

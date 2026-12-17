@@ -33,7 +33,7 @@ export async function GET(request: Request) {
       .from('settlement_ledger')
       .select(`
         id,
-        worker_id,
+        Partners_id,
         booking_id,
         gross_amount,
         commission_amount,
@@ -41,7 +41,7 @@ export async function GET(request: Request) {
         status,
         razorpayx_transfer_id,
         created_at,
-        workers:worker_id(
+        Partnerss:Partners_id(
           id,
           users:id(full_name, phone)
         )
@@ -50,34 +50,34 @@ export async function GET(request: Request) {
 
     if (iErr) throw iErr;
 
-    // 3. Fetch bank details for these workers
-    const workerIds = Array.from(new Set((items || []).map((it: any) => it.worker_id)));
+    // 3. Fetch bank details for these Partnerss
+    const PartnersIds = Array.from(new Set((items || []).map((it: any) => it.Partners_id)));
     let bankMap = new Map();
-    if (workerIds.length > 0) {
+    if (PartnersIds.length > 0) {
       const { data: banks } = await supabaseAdmin
-        .from('worker_bank_accounts')
-        .select('worker_id, bank_name, account_last_four, ifsc_code, is_verified, provider_fund_account_id')
-        .in('worker_id', workerIds);
+        .from('Partners_bank_accounts')
+        .select('Partners_id, bank_name, account_last_four, ifsc_code, is_verified, provider_fund_account_id')
+        .in('Partners_id', PartnersIds);
 
       (banks || []).forEach((b: any) => {
-        bankMap.set(b.worker_id, b);
+        bankMap.set(b.Partners_id, b);
       });
     }
 
-    // 4. Group by worker to calculate exact disbursals per partner
-    const workerGroups = new Map();
+    // 4. Group by Partners to calculate exact disbursals per partner
+    const PartnersGroups = new Map();
 
     (items || []).forEach((it: any) => {
-      const wId = it.worker_id;
+      const wId = it.Partners_id;
       const bank = bankMap.get(wId);
-      const wName = it.workers?.users?.full_name || 'Service Partner';
-      const wPhone = it.workers?.users?.phone || '';
+      const wName = it.Partnerss?.users?.full_name || 'Service Partner';
+      const wPhone = it.Partnerss?.users?.phone || '';
 
-      if (!workerGroups.has(wId)) {
-        workerGroups.set(wId, {
-          workerId: wId,
-          workerName: wName,
-          workerPhone: wPhone,
+      if (!PartnersGroups.has(wId)) {
+        PartnersGroups.set(wId, {
+          PartnersId: wId,
+          PartnersName: wName,
+          PartnersPhone: wPhone,
           bankName: bank?.bank_name || 'Registered Bank',
           accountLastFour: bank?.account_last_four || 'XXXX',
           ifscCode: bank?.ifsc_code || '',
@@ -93,7 +93,7 @@ export async function GET(request: Request) {
         });
       }
 
-      const curr = workerGroups.get(wId);
+      const curr = PartnersGroups.get(wId);
       curr.grossAmount += Number(it.gross_amount || 0);
       curr.commissionAmount += Number(it.commission_amount || 0);
       curr.netAmount += Number(it.net_amount || 0);
@@ -107,15 +107,15 @@ export async function GET(request: Request) {
       });
     });
 
-    const workersList = Array.from(workerGroups.values());
+    const PartnerssList = Array.from(PartnersGroups.values());
 
     return NextResponse.json({
       success: true,
       batch,
-      workers: workersList
+      Partnerss: PartnerssList
     });
   } catch (err: any) {
-    console.error('Error fetching batch itemized workers:', err);
+    console.error('Error fetching batch itemized Partnerss:', err);
     const status = err.status || (err.message === 'UNAUTHORIZED' ? 401 : err.message === 'FORBIDDEN' ? 403 : 500);
     return NextResponse.json({ error: err.message || 'Internal server error' }, { status });
   }
