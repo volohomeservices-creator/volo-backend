@@ -115,10 +115,24 @@ export async function POST(request: Request) {
               .update({ phone: formattedPhone, last_login_at: new Date().toISOString() })
               .eq('id', user_id);
           } else {
-            return NextResponse.json({ error: 'Failed to create user record', details: insertErr?.message }, { status: 500, headers: cacheHeaders });
+            return NextResponse.json(
+              {
+                error: 'Failed to create user record',
+                message: insertErr?.message ? `Failed to create user record: ${insertErr.message}` : 'Failed to create user record',
+                details: insertErr?.message,
+              },
+              { status: 500, headers: cacheHeaders }
+            );
           }
         } else {
-          return NextResponse.json({ error: 'Failed to create user record', details: insertErr?.message }, { status: 500, headers: cacheHeaders });
+          return NextResponse.json(
+            {
+              error: 'Failed to create user record',
+              message: insertErr?.message ? `Failed to create user record: ${insertErr.message}` : 'Failed to create user record',
+              details: insertErr?.message,
+            },
+            { status: 500, headers: cacheHeaders }
+          );
         }
       } else {
         user_id = newUser.id;
