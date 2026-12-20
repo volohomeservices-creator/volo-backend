@@ -1,4 +1,3 @@
-import { adminMessaging } from './firebase-admin';
 import type { MulticastMessage } from 'firebase-admin/messaging';
 import { supabaseAdmin } from './supabase-server';
 import { logAuditAction } from './audit';
@@ -82,6 +81,7 @@ export async function sendPushNotification({ userId, title, body, data }: PushNo
     };
 
     // 3. Send via Firebase Admin Messaging
+    const { adminMessaging } = await import('./firebase-admin');
     const response = await adminMessaging.sendEachForMulticast(message);
 
     // 4. Handle failures and invalid tokens
@@ -186,6 +186,7 @@ export async function sendBulkNotifications({ userIds, title, body, data }: Bulk
       },
     };
 
+    const { adminMessaging } = await import('./firebase-admin');
     const response = await adminMessaging.sendEachForMulticast(message);
 
     const invalidDeviceIds: string[] = [];

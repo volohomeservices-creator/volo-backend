@@ -1,25 +1,9 @@
-const { createServer } = require('http');
-const { parse } = require('url');
-const next = require('next');
-
-const dev = process.env.NODE_ENV !== 'production';
-const hostname = '0.0.0.0';
-const port = parseInt(process.env.PORT || '5001', 10);
-const app = next({ dev, hostname, port });
-const handle = app.getRequestHandler();
-
-app.prepare().then(() => {
-  createServer(async (req, res) => {
-    try {
-      const parsedUrl = parse(req.url, true);
-      await handle(req, res, parsedUrl);
-    } catch (err) {
-      console.error('Error occurred handling', req.url, err);
-      res.statusCode = 500;
-      res.end('internal server error');
-    }
-  }).listen(port, (err) => {
-    if (err) throw err;
-    console.log(`> Ready on http://${hostname}:${port}`);
-  });
-});
+// Hostinger starts this file from the source directory. Next supplies the server.
+const { existsSync } = require('node:fs');
+const path = require('node:path');
+const root = path.join(__dirname, '.next', 'standalone');
+const entry = [path.join(root, 'apps/backend/server.js'), path.join(root, 'server.js')].find(file => existsSync(file));
+if (!entry) throw new Error('Missing production server. Run npm run build first.');
+process.env.PORT ||= '5001';
+process.env.HOSTNAME = '0.0.0.0';
+require(entry);

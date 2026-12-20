@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 5001 -H 0.0.0.0 --webpack",
-    "build": "next build --webpack",
+    "build": "next build --webpack && node src/verify-standalone.cjs",
     "start": "node server.js",
     "lint": "eslint",
     "test": "vitest run"

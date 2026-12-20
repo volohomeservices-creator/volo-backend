@@ -7,7 +7,6 @@ export async function GET(request: Request) {
   const cacheHeaders = { 'Cache-Control': 'no-store, max-age=0, must-revalidate' };
   try {
     const session = await requireRole(request, 'worker');
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: cacheHeaders });
 
     const earnings = await calculateWorkerSettlement(session.user_id);
 
@@ -48,6 +47,10 @@ export async function GET(request: Request) {
     }, { headers: cacheHeaders });
 
   } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500, headers: cacheHeaders });
+    if (error.status === 401 || error.status === 403) {
+      return NextResponse.json({ error: error.message }, { status: error.status, headers: cacheHeaders });
+    }
+    console.error('Error loading worker settlements:', error.message);
+    return NextResponse.json({ error: 'Unable to load settlements' }, { status: 500, headers: cacheHeaders });
   }
 }
