@@ -3,6 +3,7 @@ const nextConfig = {
   output: 'standalone',
   compress: true,
   transpilePackages: ['@volo/shared-lib', '@volo/shared-types'],
+  serverExternalPackages: ['firebase-admin', 'nodemailer'],
   async rewrites() {
     return [
       {
