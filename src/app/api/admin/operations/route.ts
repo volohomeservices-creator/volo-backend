@@ -14,15 +14,15 @@ export async function GET(request: Request) {
     // 1. Fetch active bookings (ACCEPTED, ON_THE_WAY, ARRIVED, IN_PROGRESS)
     const { data: activeBookings, error: bErr } = await supabaseAdmin
       .from('bookings')
-      .select('id, status, address_line, lat, lng, Partners_id, customer_id, total_amount, scheduled_at, service_items(name), Partnerss(users(full_name))')
-      .in('status', ['Partners_ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS']);
+      .select('id, status, address_line, lat, lng, worker_id, customer_id, total_amount, scheduled_at, service_items(name), workers(users(full_name))')
+      .in('status', ['WORKER_ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS']);
 
     if (bErr) throw bErr;
 
-    // 2. Fetch all Partnerss who are ONLINE or ON_JOB, joined with users and live locations
-    const { data: activePartnerss, error: wErr } = await supabaseAdmin
-      .from('Partnerss')
-      .select('id, status, rating, users(full_name, phone), Partners_live_locations(latitude, longitude, accuracy, speed, heading, updated_at)')
+    // 2. Fetch all workers who are ONLINE or ON_JOB, joined with users and live locations
+    const { data: activeWorkers, error: wErr } = await supabaseAdmin
+      .from('workers')
+      .select('id, status, rating, users(full_name, phone), worker_live_locations(latitude, longitude, accuracy, speed, heading, updated_at)')
       .in('status', ['ONLINE', 'ON_JOB']);
 
     if (wErr) throw wErr;
@@ -38,41 +38,41 @@ export async function GET(request: Request) {
     // 4. Fetch admin tracking report KPIs
     const analytics = await getAdminTrackingReport();
 
-    const PartnerssList = (activePartnerss || []) as any[];
+    const workersList = (activeWorkers || []) as any[];
     const bookingsList = (activeBookings || []) as any[];
 
-    // Auto-reconcile orphaned ON_JOB Partnerss without an active booking
-    PartnerssList.forEach(w => {
+    // Auto-reconcile orphaned ON_JOB workers without an active booking
+    workersList.forEach(w => {
       if (w.status === 'ON_JOB') {
-        const associatedBooking = bookingsList.find(b => b.Partners_id === w.id);
+        const associatedBooking = bookingsList.find(b => b.worker_id === w.id);
         if (!associatedBooking) {
           w.status = 'ONLINE';
           supabaseAdmin
-            .from('Partnerss')
+            .from('workers')
             .update({ status: 'ONLINE', updated_at: new Date().toISOString() })
             .eq('id', w.id)
-            .then(() => { });
+            .then(() => {});
         }
       }
     });
 
-    // Map Partnerss to custom categories
-    const onlinePartnerss = PartnerssList.filter(w => w.status === 'ONLINE');
-    const enRoutePartnerss = PartnerssList.filter(w => {
+    // Map workers to custom categories
+    const onlineWorkers = workersList.filter(w => w.status === 'ONLINE');
+    const enRouteWorkers = workersList.filter(w => {
       if (w.status !== 'ON_JOB') return false;
-      const associatedBooking = bookingsList.find(b => b.Partners_id === w.id);
+      const associatedBooking = bookingsList.find(b => b.worker_id === w.id);
       return associatedBooking?.status === 'ON_THE_WAY';
     });
-    const onJobPartnerss = PartnerssList.filter(w => {
+    const onJobWorkers = workersList.filter(w => {
       if (w.status !== 'ON_JOB') return false;
-      const associatedBooking = bookingsList.find(b => b.Partners_id === w.id);
-      return associatedBooking?.status === 'ARRIVED' || associatedBooking?.status === 'IN_PROGRESS' || associatedBooking?.status === 'Partners_ACCEPTED';
+      const associatedBooking = bookingsList.find(b => b.worker_id === w.id);
+      return associatedBooking?.status === 'ARRIVED' || associatedBooking?.status === 'IN_PROGRESS' || associatedBooking?.status === 'WORKER_ACCEPTED';
     });
 
     return NextResponse.json({
-      onlinePartnerss,
-      enRoutePartnerss,
-      onJobPartnerss,
+      onlineWorkers,
+      enRouteWorkers,
+      onJobWorkers,
       activeBookings: activeBookings || [],
       serviceZones: serviceZones || [],
       analytics,

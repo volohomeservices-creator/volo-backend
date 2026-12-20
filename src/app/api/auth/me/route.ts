@@ -7,22 +7,22 @@ export async function GET(request: Request) {
   try {
     const session = await requireSession(request);
 
-    // Parallel fetch user and Partners status
+    // Parallel fetch user and worker status
     const [
       { data: user, error },
-      PartnersRes
+      workerRes
     ] = await Promise.all([
       supabaseAdmin
         .from('users')
         .select('id, role, full_name, phone, email, avatar_url, is_active, volo_coins, admin_role, admin_permissions')
         .eq('id', session.user_id)
         .single(),
-      session.role === 'Partners'
+      session.role === 'worker'
         ? supabaseAdmin
-          .from('Partnerss')
-          .select('kyc_status, status')
-          .eq('id', session.user_id)
-          .maybeSingle()
+            .from('workers')
+            .select('kyc_status, status')
+            .eq('id', session.user_id)
+            .maybeSingle()
         : Promise.resolve({ data: null, error: null })
     ]);
 
@@ -35,26 +35,26 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'ACCOUNT_BLOCKED' }, { status: 403, headers: cacheHeaders });
     }
 
-    if (session.role === 'Partners' && PartnersRes?.data) {
-      let kycStatus = PartnersRes.data.kyc_status || 'PENDING';
-      // Auto-heal kyc_status if Partners_kyc table is approved
+    if (session.role === 'worker' && workerRes?.data) {
+      let kycStatus = workerRes.data.kyc_status || 'PENDING';
+      // Auto-heal kyc_status if worker_kyc table is approved
       if (kycStatus !== 'APPROVED') {
         const { data: kycRow } = await supabaseAdmin
-          .from('Partners_kyc')
+          .from('worker_kyc')
           .select('overall_status')
-          .eq('Partners_id', session.user_id)
+          .eq('worker_id', session.user_id)
           .maybeSingle();
 
         if (kycRow?.overall_status === 'APPROVED') {
           await supabaseAdmin
-            .from('Partnerss')
+            .from('workers')
             .update({ kyc_status: 'APPROVED' })
             .eq('id', session.user_id);
           kycStatus = 'APPROVED';
         }
       }
       user.kyc_status = kycStatus;
-      user.Partners_status = PartnersRes.data.status || 'OFFLINE';
+      user.worker_status = workerRes.data.status || 'OFFLINE';
     }
 
     return NextResponse.json({

@@ -26,12 +26,12 @@ export async function GET(
     let bookingQuery = supabaseAdmin
       .from('bookings')
       .select(`
-        id, customer_id, Partners_id, service_item_id, booking_type, payment_mode, status, 
+        id, customer_id, worker_id, service_item_id, booking_type, payment_mode, status, 
         address_line, lat, lng, scheduled_at, started_at, completed_at, total_amount, 
         service_amount, platform_fee, taxable_amount, tax_amount, tax_percentage, tax_type, pricing_config_version, platform_fee_percentage, platform_fee_type,
         notes, otp, created_at, updated_at,
         service_items(id, category_id, name, description, base_price, estimated_mins, icon_url, is_active, service_categories(name)),
-        Partnerss(id, rating, total_jobs, current_lat, current_lng, status, users(full_name, avatar_url, phone))
+        workers(id, rating, total_jobs, current_lat, current_lng, status, users(full_name, avatar_url, phone))
       `);
 
     if (identifier.isUuid && identifier.fullUuid) {
@@ -52,8 +52,8 @@ export async function GET(
       return NextResponse.json({ error: 'Access denied.' }, { status: 403 });
     }
 
-    // Check if auto-assignment broadcast has expired without partner approval
-    if (booking.status === 'PENDING_ASSIGNMENT' && !booking.Partners_id) {
+    // Check if auto-assignment broadcast has expired without captain approval
+    if (booking.status === 'PENDING_ASSIGNMENT' && !booking.worker_id) {
       const { data: queue } = await supabaseAdmin
         .from('assignment_queue')
         .select('*')
@@ -98,7 +98,7 @@ export async function GET(
             userIds: admins.map((a: any) => a.id),
             type: 'MANUAL_ASSIGNMENT_CREATED',
             title: 'Manual Assignment Alert',
-            body: `No partner accepted booking #${booking.id.substring(0, 8).toUpperCase()} within the auto-assignment window. Manual assignment required.`,
+            body: `No captain accepted booking #${booking.id.substring(0, 8).toUpperCase()} within the auto-assignment window. Manual assignment required.`,
             data: { booking_id: booking.id }
           }).catch((err) => console.error('Failed to notify admins of manual assignment:', err));
         }
@@ -172,7 +172,7 @@ export async function PATCH(
     // Verify ownership
     let fetchQuery = supabaseAdmin
       .from('bookings')
-      .select('id, customer_id, status, created_at, total_amount, payment_mode, Partners_id');
+      .select('id, customer_id, status, created_at, total_amount, payment_mode, worker_id');
 
     if (identifier.isUuid && identifier.fullUuid) {
       fetchQuery = fetchQuery.eq('id', identifier.fullUuid);
@@ -201,11 +201,11 @@ export async function PATCH(
         return NextResponse.json({ error: 'Cannot cancel completed or already cancelled bookings.' }, { status: 400 });
       }
 
-      // Customer can cancel until the partner approves/accepts
-      const nonCancellableStatuses = ['Partners_ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS'];
+      // Customer can cancel until the captain approves/accepts
+      const nonCancellableStatuses = ['WORKER_ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS'];
       if (nonCancellableStatuses.includes(booking.status)) {
         return NextResponse.json({
-          error: 'Cannot cancel booking once a partner has accepted and approved the assignment.'
+          error: 'Cannot cancel booking once a captain has accepted and approved the assignment.'
         }, { status: 400 });
       }
 

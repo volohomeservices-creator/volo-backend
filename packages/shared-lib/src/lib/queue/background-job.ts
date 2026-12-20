@@ -34,23 +34,23 @@ class InMemoryJobService implements IBackgroundJobService {
         this.processJob(queueName, payload);
       }, 0);
     }
-
+    
     // API returns immediately without waiting for processJob
     return Promise.resolve();
   }
 
   private async processJob(queueName: string, payload: JobPayload): Promise<void> {
     try {
-      // In a real production setup, this router would dispatch to specific Partnerss.
+      // In a real production setup, this router would dispatch to specific workers.
       // E.g., switch(queueName) { case 'SEND_EMAIL': await sendEmail(payload); break; }
-      console.log(`[BackgroundPartners] Executing job on queue: ${queueName}`, payload);
-
+      console.log(`[BackgroundWorker] Executing job on queue: ${queueName}`, payload);
+      
       // Simulate heavy processing (mock)
       await new Promise(resolve => setTimeout(resolve, 500));
-
-      console.log(`[BackgroundPartners] Completed job on queue: ${queueName}`);
+      
+      console.log(`[BackgroundWorker] Completed job on queue: ${queueName}`);
     } catch (error) {
-      console.error(`[BackgroundPartners] Job failed on queue: ${queueName}`, error);
+      console.error(`[BackgroundWorker] Job failed on queue: ${queueName}`, error);
       // Future: add to Dead Letter Queue (DLQ)
     }
   }

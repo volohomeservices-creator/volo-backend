@@ -94,7 +94,7 @@ describe('payment-service', () => {
         data: {
           id: 'booking-123',
           customer_id: 'cust-123',
-          Partners_id: 'Partners-123',
+          worker_id: 'worker-123',
           total_amount: 100,
           payment_mode: 'COD',
           service_items: { category_id: 'cat-123' }
@@ -115,7 +115,7 @@ describe('payment-service', () => {
         data: {
           id: 'booking-123',
           customer_id: 'cust-123',
-          Partners_id: 'Partners-123',
+          worker_id: 'worker-123',
           total_amount: 100,
           payment_mode: 'ONLINE',
           service_items: { category_id: 'cat-123' }

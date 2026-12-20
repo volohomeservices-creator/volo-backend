@@ -110,12 +110,12 @@ export async function PATCH(request: Request) {
         } catch (walletErr) {
           console.error('[Admin Referrals] Customer wallet/txn credit failed:', walletErr);
         }
-      } else if (referral.role === 'Partners') {
+      } else if (referral.role === 'worker') {
         try {
           const { data: wallet } = await supabaseAdmin
-            .from('Partners_wallets')
+            .from('worker_wallets')
             .select('balance')
-            .eq('Partners_id', referral.referrer_id)
+            .eq('worker_id', referral.referrer_id)
             .maybeSingle();
 
           const prevBal = Number(wallet?.balance || 0);
@@ -123,29 +123,29 @@ export async function PATCH(request: Request) {
 
           if (wallet) {
             await supabaseAdmin
-              .from('Partners_wallets')
+              .from('worker_wallets')
               .update({
                 balance: newBal,
                 updated_at: new Date().toISOString()
               })
-              .eq('Partners_id', referral.referrer_id);
+              .eq('worker_id', referral.referrer_id);
           } else {
             await supabaseAdmin
-              .from('Partners_wallets')
-              .insert({ Partners_id: referral.referrer_id, balance: newBal });
+              .from('worker_wallets')
+              .insert({ worker_id: referral.referrer_id, balance: newBal });
           }
 
           // Insert into wallet_transactions
           await supabaseAdmin.from('wallet_transactions').insert({
-            Partners_id: referral.referrer_id,
+            worker_id: referral.referrer_id,
             type: 'CREDIT',
             amount: rewardAmount,
             balance_before: prevBal,
             balance_after: newBal,
-            description: 'Partner Referral Bonus - Recruitment Reward'
+            description: 'Captain Referral Bonus - Recruitment Reward'
           });
-        } catch (PartnersWalletErr) {
-          console.error('[Admin Referrals] Partners wallet/txn credit failed:', PartnersWalletErr);
+        } catch (workerWalletErr) {
+          console.error('[Admin Referrals] Worker wallet/txn credit failed:', workerWalletErr);
         }
       }
     }
@@ -153,17 +153,17 @@ export async function PATCH(request: Request) {
     // Also ensure referee welcome bonus is credited if pending
     if (!referral.referee_rewarded_at && referral.referred_user_id) {
       try {
-        if (referral.role === 'Partners') {
-          // Check if Partners KYC is approved before crediting welcome bonus
-          const { data: Partners } = await supabaseAdmin
-            .from('Partnerss')
+        if (referral.role === 'worker') {
+          // Check if worker KYC is approved before crediting welcome bonus
+          const { data: worker } = await supabaseAdmin
+            .from('workers')
             .select('kyc_status')
             .eq('id', referral.referred_user_id)
             .maybeSingle();
 
-          if (Partners?.kyc_status === 'APPROVED') {
-            const { creditPartnersKycWelcomeBonus } = await import('@/lib/wallet-engine');
-            await creditPartnersKycWelcomeBonus(referral.referred_user_id);
+          if (worker?.kyc_status === 'APPROVED') {
+            const { creditWorkerKycWelcomeBonus } = await import('@/lib/wallet-engine');
+            await creditWorkerKycWelcomeBonus(referral.referred_user_id);
           }
         } else if (referral.role === 'customer') {
           const { creditCustomerReferralWelcomeBonus } = await import('@/lib/wallet-engine');

@@ -10,14 +10,14 @@ export interface EtaResult {
 
 export async function calculateBookingEta(
   bookingId: string,
-  PartnersLat: number,
-  PartnersLng: number,
+  workerLat: number,
+  workerLng: number,
   customerLat: number,
   customerLng: number
 ): Promise<EtaResult> {
   try {
     const now = new Date();
-    const haversineDistance = getDistance(PartnersLat, PartnersLng, customerLat, customerLng);
+    const haversineDistance = getDistance(workerLat, workerLng, customerLat, customerLng);
 
     // 1. Fetch the last snapshot for this booking to check throttling/caching
     const { data: lastSnapshot, error: snapErr } = await supabaseAdmin
@@ -32,15 +32,15 @@ export async function calculateBookingEta(
       const elapsedMs = now.getTime() - new Date(lastSnapshot.captured_at).getTime();
       const elapsedMinutes = elapsedMs / (1000 * 60);
 
-      // Check distance Partners moved since last snapshot
+      // Check distance worker moved since last snapshot
       const distanceMovedKm = getDistance(
-        PartnersLat,
-        PartnersLng,
-        Number(lastSnapshot.Partners_lat),
-        Number(lastSnapshot.Partners_lng)
+        workerLat,
+        workerLng,
+        Number(lastSnapshot.worker_lat),
+        Number(lastSnapshot.worker_lng)
       );
 
-      // Throttling: if Partners moved <= 200m (0.2km) AND elapsed time < 5 minutes, return cached snapshot
+      // Throttling: if worker moved <= 200m (0.2km) AND elapsed time < 5 minutes, return cached snapshot
       if (distanceMovedKm <= 0.2 && elapsedMinutes < 5.0) {
         return {
           distanceKm: Number(lastSnapshot.distance_km),
@@ -54,12 +54,12 @@ export async function calculateBookingEta(
     let durationMin = 0;
     let source: 'google' | 'haversine' = 'haversine';
 
-    // 2. Prioritize: Use Haversine if Partners is > 3 km away to save Google API costs.
-    // Only call Google Directions API if Partners is within 3 km.
+    // 2. Prioritize: Use Haversine if worker is > 3 km away to save Google API costs.
+    // Only call Google Directions API if worker is within 3 km.
     if (haversineDistance <= 3.0) {
-      console.log(`[EtaService] Partners is close (${haversineDistance.toFixed(2)} km). Querying Google Directions API...`);
+      console.log(`[EtaService] Worker is close (${haversineDistance.toFixed(2)} km). Querying Google Directions API...`);
       const route = await getDirections(
-        { lat: PartnersLat, lng: PartnersLng },
+        { lat: workerLat, lng: workerLng },
         { lat: customerLat, lng: customerLng }
       );
 
@@ -88,8 +88,8 @@ export async function calculateBookingEta(
       booking_id: bookingId,
       distance_km: distanceKm,
       eta_minutes: durationMin,
-      Partners_lat: PartnersLat,
-      Partners_lng: PartnersLng,
+      worker_lat: workerLat,
+      worker_lng: workerLng,
       captured_at: now.toISOString(),
     });
 
@@ -101,7 +101,7 @@ export async function calculateBookingEta(
   } catch (error) {
     console.error('[EtaService] Error calculating booking ETA:', error);
     // Absolute fallback in case of database or other failure
-    const distanceKm = getDistance(PartnersLat, PartnersLng, customerLat, customerLng);
+    const distanceKm = getDistance(workerLat, workerLng, customerLat, customerLng);
     const durationMin = Math.ceil((distanceKm / 25) * 60);
     return {
       distanceKm: Number(distanceKm.toFixed(2)),

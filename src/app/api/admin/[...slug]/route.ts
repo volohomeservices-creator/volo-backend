@@ -36,18 +36,18 @@ const getStartOfMonthDate = () => {
 
 const REQUIRED_KYC_DOCUMENTS = ['AADHAAR_FRONT', 'AADHAAR_BACK', 'PAN_CARD', 'PROFILE_PHOTO', 'SELFIE_VERIFICATION'];
 
-// Partnerss.kyc_status gates going online and dispatch; Partners_kyc.overall_status drives the Partners portal KYC page.
-async function getPartnersKycSync(PartnersId: string, adminStatus: string) {
+// workers.kyc_status gates going online and dispatch; worker_kyc.overall_status drives the worker portal KYC page.
+async function getWorkerKycSync(workerId: string, adminStatus: string) {
   const [{ data: kycRow }, { data: docs }] = await Promise.all([
     supabaseAdmin
-      .from('Partners_kyc')
+      .from('worker_kyc')
       .select('overall_status, reviewed_at')
-      .eq('Partners_id', PartnersId)
+      .eq('worker_id', workerId)
       .maybeSingle(),
     supabaseAdmin
-      .from('Partners_documents')
+      .from('worker_documents')
       .select('document_type, status')
-      .eq('Partners_id', PartnersId),
+      .eq('worker_id', workerId),
   ]);
 
   const portalStatus: string | null = kycRow?.overall_status || null;
@@ -61,12 +61,12 @@ async function getPartnersKycSync(PartnersId: string, adminStatus: string) {
   if (!inSync) {
     if (portalStatus === 'APPROVED' && adminStatus !== 'APPROVED') {
       reason = allDocsApproved
-        ? `The Partners portal shows KYC approved${kycRow?.reviewed_at ? ` (reviewed ${new Date(kycRow.reviewed_at).toLocaleDateString('en-IN')})` : ''} and all ${REQUIRED_KYC_DOCUMENTS.length} documents are approved, but the account status used for going online and job dispatch is still ${adminStatus}. The Partners sees "Approved" but cannot go online.`
-        : `The Partners portal shows KYC approved, but only ${approvedDocs} of ${REQUIRED_KYC_DOCUMENTS.length} documents are approved and the account status is ${adminStatus}. Review the documents before approving.`;
+        ? `The worker portal shows KYC approved${kycRow?.reviewed_at ? ` (reviewed ${new Date(kycRow.reviewed_at).toLocaleDateString('en-IN')})` : ''} and all ${REQUIRED_KYC_DOCUMENTS.length} documents are approved, but the account status used for going online and job dispatch is still ${adminStatus}. The worker sees "Approved" but cannot go online.`
+        : `The worker portal shows KYC approved, but only ${approvedDocs} of ${REQUIRED_KYC_DOCUMENTS.length} documents are approved and the account status is ${adminStatus}. Review the documents before approving.`;
     } else if (adminStatus === 'APPROVED' && portalStatus !== 'APPROVED') {
-      reason = `Account is marked Approved for job dispatch, but Partners portal documents show ${portalStatus}. Syncing will update portal documents to Approved.`;
+      reason = `Account is marked Approved for job dispatch, but worker portal documents show ${portalStatus}. Syncing will update portal documents to Approved.`;
     } else {
-      reason = `The Partners portal shows KYC ${portalStatus}, but the account status is ${adminStatus}.`;
+      reason = `The worker portal shows KYC ${portalStatus}, but the account status is ${adminStatus}.`;
     }
   }
 
@@ -102,17 +102,17 @@ export async function GET(
       const query = searchParams.get('q') || '';
 
       if (!query.trim()) {
-        return NextResponse.json({ Partnerss: [], customers: [], bookings: [] });
+        return NextResponse.json({ workers: [], customers: [], bookings: [] });
       }
 
       const cleanQuery = query.trim();
 
       // Parallel database lookups
-      const [PartnerssRes, customersRes, bookingsRes] = await Promise.all([
+      const [workersRes, customersRes, bookingsRes] = await Promise.all([
         supabaseAdmin
           .from('users')
           .select('id, full_name, phone')
-          .eq('role', 'Partners')
+          .eq('role', 'worker')
           .or(`full_name.ilike.%${cleanQuery}%,phone.ilike.%${cleanQuery}%`)
           .eq('is_active', true)
           .limit(5),
@@ -142,9 +142,9 @@ export async function GET(
         if (data) bookingByUuid = data;
       }
 
-      const Partnerss = (PartnerssRes.data || []).map((w: any) => ({
+      const workers = (workersRes.data || []).map((w: any) => ({
         name: `${w.full_name} (${w.phone})`,
-        url: `/admin/Partnerss/view?id=${w.id}`
+        url: `/admin/workers/view?id=${w.id}`
       }));
 
       const customers = (customersRes.data || []).map((c: any) => ({
@@ -161,7 +161,7 @@ export async function GET(
         url: `/admin/bookings`
       }));
 
-      return NextResponse.json({ Partnerss, customers, bookings });
+      return NextResponse.json({ workers, customers, bookings });
     }
 
     // A. dashboard/metrics
@@ -172,8 +172,8 @@ export async function GET(
 
       // Run multiple aggregations parallelly to avoid block
       const [
-        { count: totalPartnerss },
-        { count: activePartnerss },
+        { count: totalWorkers },
+        { count: activeWorkers },
         { count: pendingKyc },
         { count: totalCustomers },
         { count: todaysBookings },
@@ -184,9 +184,9 @@ export async function GET(
         { data: paymentsMonth },
         { data: pendingSettlementsData }
       ] = await Promise.all([
-        supabaseAdmin.from('Partnerss').select('*', { count: 'exact', head: true }),
-        supabaseAdmin.from('Partnerss').select('*', { count: 'exact', head: true }).in('status', ['ONLINE', 'ON_JOB']),
-        supabaseAdmin.from('Partnerss').select('*', { count: 'exact', head: true }).eq('kyc_status', 'PENDING'),
+        supabaseAdmin.from('workers').select('*', { count: 'exact', head: true }),
+        supabaseAdmin.from('workers').select('*', { count: 'exact', head: true }).in('status', ['ONLINE', 'ON_JOB']),
+        supabaseAdmin.from('workers').select('*', { count: 'exact', head: true }).eq('kyc_status', 'PENDING'),
         supabaseAdmin.from('users').select('*', { count: 'exact', head: true }).eq('role', 'customer'),
         supabaseAdmin.from('bookings').select('*', { count: 'exact', head: true }).gte('created_at', today),
         supabaseAdmin.from('bookings').select('*', { count: 'exact', head: true }).eq('status', 'COMPLETED'),
@@ -200,8 +200,8 @@ export async function GET(
       const sumAmount = (arr: any[] | null) => (arr || []).reduce((sum, item) => sum + Number(item.amount), 0);
 
       return NextResponse.json({
-        total_Partnerss: totalPartnerss || 0,
-        active_Partnerss: activePartnerss || 0,
+        total_workers: totalWorkers || 0,
+        active_workers: activeWorkers || 0,
         pending_kyc: pendingKyc || 0,
         total_customers: totalCustomers || 0,
         todays_bookings: todaysBookings || 0,
@@ -227,8 +227,8 @@ export async function GET(
       return NextResponse.json(logs || []);
     }
 
-    // C. Partnerss
-    if (slug[0] === 'Partnerss' && slug.length === 1) {
+    // C. workers
+    if (slug[0] === 'workers' && slug.length === 1) {
       const { searchParams } = new URL(request.url);
       const page = Math.max(1, Number(searchParams.get('page') || 1));
       const limit = Math.max(1, Number(searchParams.get('limit') || 20));
@@ -239,12 +239,12 @@ export async function GET(
       const offset = (page - 1) * limit;
 
       let query = supabaseAdmin
-        .from('Partnerss')
-        .select('id, status, kyc_status, rating, total_jobs, created_at, location_updated_at, Partners_id_code, service_category_ids, users!inner(full_name, phone, is_active), Partners_wallets(balance), Partners_profiles(skills)', { count: 'exact' });
+        .from('workers')
+        .select('id, status, kyc_status, rating, total_jobs, created_at, location_updated_at, worker_id_code, service_category_ids, users!inner(full_name, phone, is_active), worker_wallets(balance), worker_profiles(skills)', { count: 'exact' });
 
       if (search) {
         if (search.toUpperCase().startsWith('VT')) {
-          query = query.ilike('Partners_id_code', `%${search}%`);
+          query = query.ilike('worker_id_code', `%${search}%`);
         } else {
           query = query.or(`full_name.ilike.%${search}%,phone.ilike.%${search}%`, { foreignTable: 'users' });
         }
@@ -258,40 +258,40 @@ export async function GET(
         query = query.eq('kyc_status', kycStatus);
       }
 
-      const { data: Partnerss, count, error } = await query
+      const { data: workers, count, error } = await query
         .order('created_at', { ascending: false })
         .range(offset, offset + limit - 1);
 
       if (error) throw error;
 
       // Auto-reconcile orphaned ON_JOB status if no active booking exists
-      const onJobPartnersIds = (Partnerss || [])
+      const onJobWorkerIds = (workers || [])
         .filter((w: any) => w.status === 'ON_JOB')
         .map((w: any) => w.id);
 
-      if (onJobPartnersIds.length > 0) {
+      if (onJobWorkerIds.length > 0) {
         const { data: activeBookings } = await supabaseAdmin
           .from('bookings')
-          .select('Partners_id')
-          .in('Partners_id', onJobPartnersIds)
-          .in('status', ['Partners_ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS']);
+          .select('worker_id')
+          .in('worker_id', onJobWorkerIds)
+          .in('status', ['WORKER_ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS']);
 
-        const activePartnersIdSet = new Set((activeBookings || []).map((b: any) => b.Partners_id));
+        const activeWorkerIdSet = new Set((activeBookings || []).map((b: any) => b.worker_id));
 
-        for (const w of (Partnerss || [])) {
-          if (w.status === 'ON_JOB' && !activePartnersIdSet.has(w.id)) {
+        for (const w of (workers || [])) {
+          if (w.status === 'ON_JOB' && !activeWorkerIdSet.has(w.id)) {
             w.status = 'ONLINE';
             // Self-heal DB row in background
             supabaseAdmin
-              .from('Partnerss')
+              .from('workers')
               .update({ status: 'ONLINE', updated_at: new Date().toISOString() })
               .eq('id', w.id)
-              .then(() => { });
+              .then(() => {});
           }
         }
       }
 
-      const PartnersIds = (Partnerss || []).map((w: any) => w.id);
+      const workerIds = (workers || []).map((w: any) => w.id);
       const portalKycById = new Map<string, string>();
       const categoryMap = new Map<string, string>();
 
@@ -303,24 +303,24 @@ export async function GET(
         categoryMap.set(cat.id, cat.name);
       }
 
-      if (PartnersIds.length > 0) {
+      if (workerIds.length > 0) {
         const { data: kycRows } = await supabaseAdmin
-          .from('Partners_kyc')
-          .select('Partners_id, overall_status')
-          .in('Partners_id', PartnersIds);
+          .from('worker_kyc')
+          .select('worker_id, overall_status')
+          .in('worker_id', workerIds);
         for (const row of kycRows || []) {
-          portalKycById.set(row.Partners_id, row.overall_status);
+          portalKycById.set(row.worker_id, row.overall_status);
         }
       }
 
       return NextResponse.json({
-        Partnerss: (Partnerss || []).map((w: any) => {
+        workers: (workers || []).map((w: any) => {
           const catNames = (w.service_category_ids || [])
             .map((cid: string) => categoryMap.get(cid))
             .filter(Boolean);
-          const skillsList = Array.isArray(w.Partners_profiles)
-            ? w.Partners_profiles[0]?.skills || []
-            : w.Partners_profiles?.skills || [];
+          const skillsList = Array.isArray(w.worker_profiles)
+            ? w.worker_profiles[0]?.skills || []
+            : w.worker_profiles?.skills || [];
 
           return {
             id: w.id,
@@ -333,10 +333,10 @@ export async function GET(
             kyc_mismatch: !!portalKycById.get(w.id) && portalKycById.get(w.id) !== w.kyc_status,
             rating: w.rating,
             total_jobs: w.total_jobs,
-            Partners_id_code: w.Partners_id_code || null,
+            worker_id_code: w.worker_id_code || null,
             service_categories: catNames,
             skills: skillsList,
-            commission_wallet_balance: (Array.isArray(w.Partners_wallets) ? w.Partners_wallets[0]?.balance : w.Partners_wallets?.balance) || 0,
+            commission_wallet_balance: (Array.isArray(w.worker_wallets) ? w.worker_wallets[0]?.balance : w.worker_wallets?.balance) || 0,
             created_at: w.created_at,
             location_updated_at: w.location_updated_at
           };
@@ -347,29 +347,29 @@ export async function GET(
       });
     }
 
-    // D. Partnerss/[id]
-    if (slug[0] === 'Partnerss' && slug.length === 2) {
-      const PartnersId = slug[1];
+    // D. workers/[id]
+    if (slug[0] === 'workers' && slug.length === 2) {
+      const workerId = slug[1];
 
-      // Fetch user profile join Partners details and profile details
-      const { data: Partners, error: PartnersErr } = await supabaseAdmin
-        .from('Partnerss')
-        .select('*, users(*), Partners_profiles(*), Partners_wallets(balance)')
-        .eq('id', PartnersId)
+      // Fetch user profile join worker details and profile details
+      const { data: worker, error: workerErr } = await supabaseAdmin
+        .from('workers')
+        .select('*, users(*), worker_profiles(*), worker_wallets(balance)')
+        .eq('id', workerId)
         .single();
 
-      if (PartnersErr || !Partners) {
-        return NextResponse.json({ error: 'Partners not found' }, { status: 404 });
+      if (workerErr || !worker) {
+        return NextResponse.json({ error: 'Worker not found' }, { status: 404 });
       }
 
       // Resolve service category IDs to names
       let categoryNames: string[] = [];
-      const PartnersData = Partners as any;
-      if (PartnersData.service_category_ids && PartnersData.service_category_ids.length > 0) {
+      const workerData = worker as any;
+      if (workerData.service_category_ids && workerData.service_category_ids.length > 0) {
         const { data: categories } = await supabaseAdmin
           .from('service_categories')
           .select('name')
-          .in('id', PartnersData.service_category_ids);
+          .in('id', workerData.service_category_ids);
         if (categories) {
           categoryNames = categories.map((c: any) => c.name);
         }
@@ -379,7 +379,7 @@ export async function GET(
       const { data: walletTxns } = await supabaseAdmin
         .from('wallet_transactions')
         .select('*')
-        .eq('Partners_id', PartnersId)
+        .eq('worker_id', workerId)
         .order('created_at', { ascending: false })
         .limit(10);
 
@@ -387,24 +387,24 @@ export async function GET(
       const { data: settlements } = await supabaseAdmin
         .from('settlement_ledger')
         .select('*')
-        .eq('Partners_id', PartnersId)
+        .eq('worker_id', workerId)
         .order('created_at', { ascending: false })
         .limit(10);
 
-      const kycSync = await getPartnersKycSync(PartnersId, PartnersData.kyc_status);
+      const kycSync = await getWorkerKycSync(workerId, workerData.kyc_status);
 
       // Fetch documents metadata and generate signed URLs
-      const { data: PartnersDocs } = await supabaseAdmin
-        .from('Partners_documents')
+      const { data: workerDocs } = await supabaseAdmin
+        .from('worker_documents')
         .select('*')
-        .eq('Partners_id', PartnersId);
+        .eq('worker_id', workerId);
 
-      const docsWithUrls = await Promise.all((PartnersDocs || []).map(async (doc: any) => {
+      const docsWithUrls = await Promise.all((workerDocs || []).map(async (doc: any) => {
         let bucket = 'kyc-docs';
         let path = '';
         if (doc.document_type === 'PROFILE_PHOTO') {
           bucket = 'profile-images';
-          path = `Partners_${PartnersId}/profile.webp`;
+          path = `worker_${workerId}/profile.webp`;
         } else {
           bucket = 'kyc-docs';
           const fileMap: Record<string, string> = {
@@ -419,7 +419,7 @@ export async function GET(
             CERTIFICATE: 'certificate.webp'
           };
           const fname = fileMap[doc.document_type] || (doc.document_type.startsWith('EXPERIENCE_CERTIFICATE') ? `${doc.document_type.toLowerCase()}.webp` : 'certificate.webp');
-          path = doc.file_url || `Partners_${PartnersId}/${fname}`;
+          path = doc.file_url || `worker_${workerId}/${fname}`;
         }
 
         const { data } = await supabaseAdmin.storage
@@ -445,57 +445,57 @@ export async function GET(
       };
 
       return NextResponse.json({
-        id: PartnersData.id,
-        full_name: PartnersData.users?.full_name,
-        phone: PartnersData.users?.phone,
-        email: PartnersData.users?.email,
-        status: PartnersData.status,
-        kyc_status: PartnersData.kyc_status,
+        id: workerData.id,
+        full_name: workerData.users?.full_name,
+        phone: workerData.users?.phone,
+        email: workerData.users?.email,
+        status: workerData.status,
+        kyc_status: workerData.kyc_status,
         kyc_sync: kycSync,
         documents: docsWithUrls,
-        aadhar_front_url: getSignedUrlForType('AADHAAR_FRONT') || PartnersData.aadhar_front_url,
-        aadhar_back_url: getSignedUrlForType('AADHAAR_BACK') || PartnersData.aadhar_back_url,
-        pan_url: getSignedUrlForType('PAN_CARD') || PartnersData.pan_url,
-        selfie_url: getSignedUrlForType('SELFIE_VERIFICATION') || PartnersData.selfie_url,
-        certificate_url: getSignedUrlForType('EXPERIENCE_CERTIFICATE_1') || getSignedUrlForType('EXPERIENCE_CERTIFICATE') || getSignedUrlForType('CERTIFICATE') || PartnersData.certificate_url,
-        certificate_1_url: getSignedUrlForType('EXPERIENCE_CERTIFICATE_1') || getSignedUrlForType('EXPERIENCE_CERTIFICATE') || getSignedUrlForType('CERTIFICATE') || PartnersData.certificate_url,
+        aadhar_front_url: getSignedUrlForType('AADHAAR_FRONT') || workerData.aadhar_front_url,
+        aadhar_back_url: getSignedUrlForType('AADHAAR_BACK') || workerData.aadhar_back_url,
+        pan_url: getSignedUrlForType('PAN_CARD') || workerData.pan_url,
+        selfie_url: getSignedUrlForType('SELFIE_VERIFICATION') || workerData.selfie_url,
+        certificate_url: getSignedUrlForType('EXPERIENCE_CERTIFICATE_1') || getSignedUrlForType('EXPERIENCE_CERTIFICATE') || getSignedUrlForType('CERTIFICATE') || workerData.certificate_url,
+        certificate_1_url: getSignedUrlForType('EXPERIENCE_CERTIFICATE_1') || getSignedUrlForType('EXPERIENCE_CERTIFICATE') || getSignedUrlForType('CERTIFICATE') || workerData.certificate_url,
         certificate_2_url: getSignedUrlForType('EXPERIENCE_CERTIFICATE_2'),
         certificate_3_url: getSignedUrlForType('EXPERIENCE_CERTIFICATE_3'),
         certificate_urls: [
-          getSignedUrlForType('EXPERIENCE_CERTIFICATE_1') || getSignedUrlForType('EXPERIENCE_CERTIFICATE') || getSignedUrlForType('CERTIFICATE') || PartnersData.certificate_url,
+          getSignedUrlForType('EXPERIENCE_CERTIFICATE_1') || getSignedUrlForType('EXPERIENCE_CERTIFICATE') || getSignedUrlForType('CERTIFICATE') || workerData.certificate_url,
           getSignedUrlForType('EXPERIENCE_CERTIFICATE_2'),
           getSignedUrlForType('EXPERIENCE_CERTIFICATE_3'),
         ].filter(Boolean),
-        experience_years: PartnersData.experience_years || 0,
-        bank_account_name: PartnersData.bank_account_name,
-        bank_account_number: maskBankAcc(PartnersData.bank_account_number),
-        bank_ifsc: PartnersData.bank_ifsc,
-        razorpayx_contact_id: PartnersData.razorpayx_contact_id,
-        razorpayx_fund_account_id: PartnersData.razorpayx_fund_account_id,
-        commission_wallet_balance: (Array.isArray((PartnersData as any).Partners_wallets) ? (PartnersData as any).Partners_wallets[0]?.balance : (PartnersData as any).Partners_wallets?.balance) || 0,
-        rating: PartnersData.rating,
-        total_jobs: PartnersData.total_jobs,
-        created_at: PartnersData.created_at,
-        is_active: PartnersData.users?.is_active,
+        experience_years: workerData.experience_years || 0,
+        bank_account_name: workerData.bank_account_name,
+        bank_account_number: maskBankAcc(workerData.bank_account_number),
+        bank_ifsc: workerData.bank_ifsc,
+        razorpayx_contact_id: workerData.razorpayx_contact_id,
+        razorpayx_fund_account_id: workerData.razorpayx_fund_account_id,
+        commission_wallet_balance: (Array.isArray((workerData as any).worker_wallets) ? (workerData as any).worker_wallets[0]?.balance : (workerData as any).worker_wallets?.balance) || 0,
+        rating: workerData.rating,
+        total_jobs: workerData.total_jobs,
+        created_at: workerData.created_at,
+        is_active: workerData.users?.is_active,
         wallet_transactions: walletTxns || [],
         settlements: settlements || [],
-        dob: PartnersData.dob,
-        Partners_id_code: PartnersData.Partners_id_code,
-        skills: PartnersData.Partners_profiles?.skills || [],
+        dob: workerData.dob,
+        worker_id_code: workerData.worker_id_code,
+        skills: workerData.worker_profiles?.skills || [],
         service_categories: categoryNames,
-        service_category_ids: PartnersData.service_category_ids || []
+        service_category_ids: workerData.service_category_ids || []
       });
     }
 
-    // D.2 Partnerss/[id]/kyc-docs
-    if (slug[0] === 'Partnerss' && slug.length === 3 && slug[2] === 'kyc-docs') {
-      const PartnersId = slug[1];
+    // D.2 workers/[id]/kyc-docs
+    if (slug[0] === 'workers' && slug.length === 3 && slug[2] === 'kyc-docs') {
+      const workerId = slug[1];
 
       // Fetch documents metadata
       const { data: docs, error: docsErr } = await supabaseAdmin
-        .from('Partners_documents')
+        .from('worker_documents')
         .select('*')
-        .eq('Partners_id', PartnersId);
+        .eq('worker_id', workerId);
 
       if (docsErr) {
         return NextResponse.json({ error: docsErr.message }, { status: 500 });
@@ -508,7 +508,7 @@ export async function GET(
 
         if (doc.document_type === 'PROFILE_PHOTO') {
           bucket = 'profile-images';
-          path = `Partners_${PartnersId}/profile.webp`;
+          path = `worker_${workerId}/profile.webp`;
         } else {
           bucket = 'kyc-docs';
           const fileMap: Record<string, string> = {
@@ -523,7 +523,7 @@ export async function GET(
             CERTIFICATE: 'certificate.webp'
           };
           const fname = fileMap[doc.document_type] || (doc.document_type.startsWith('EXPERIENCE_CERTIFICATE') ? `${doc.document_type.toLowerCase()}.webp` : 'certificate.webp');
-          path = doc.file_url || `Partners_${PartnersId}/${fname}`;
+          path = doc.file_url || `worker_${workerId}/${fname}`;
         }
 
         const { data, error } = await supabaseAdmin.storage
@@ -538,16 +538,16 @@ export async function GET(
 
       // Fetch overall kyc status review state
       const { data: kycState } = await supabaseAdmin
-        .from('Partners_kyc')
+        .from('worker_kyc')
         .select('*')
-        .eq('Partners_id', PartnersId)
+        .eq('worker_id', workerId)
         .maybeSingle();
 
       return NextResponse.json({
         success: true,
         documents: docsWithUrls,
         kycState: kycState || {
-          Partners_id: PartnersId,
+          worker_id: workerId,
           aadhaar_status: 'PENDING',
           pan_status: 'PENDING',
           selfie_status: 'PENDING',
@@ -701,7 +701,7 @@ export async function GET(
 
       let query = supabaseAdmin
         .from('bookings')
-        .select('id, status, payment_mode, booking_type, total_amount, created_at, scheduled_at, service_items(name), customer:users!bookings_customer_id_fkey(full_name, phone), Partners:Partnerss(users(full_name, phone))', { count: 'exact' });
+        .select('id, status, payment_mode, booking_type, total_amount, created_at, scheduled_at, service_items(name), customer:users!bookings_customer_id_fkey(full_name, phone), worker:workers(users(full_name, phone))', { count: 'exact' });
 
       if (status) query = query.eq('status', status);
       if (paymentMode) query = query.eq('payment_mode', paymentMode);
@@ -775,8 +775,8 @@ export async function GET(
           service_name: b.service_items?.name,
           customer_name: b.customer?.full_name,
           customer_phone: b.customer?.phone,
-          Partners_name: b.Partners?.users?.full_name,
-          Partners_phone: b.Partners?.users?.phone
+          worker_name: b.worker?.users?.full_name,
+          worker_phone: b.worker?.users?.phone
         })),
         total: count || 0,
         page,
@@ -791,7 +791,7 @@ export async function GET(
 
       let bookingQuery = supabaseAdmin
         .from('bookings')
-        .select('*, service_items(*), customer:users!bookings_customer_id_fkey(*), Partners:Partnerss(id, users(*)), payments(*)');
+        .select('*, service_items(*), customer:users!bookings_customer_id_fkey(*), worker:workers(id, users(*)), payments(*)');
 
       if (parsed.isUuid && parsed.fullUuid) {
         bookingQuery = bookingQuery.eq('id', parsed.fullUuid);
@@ -842,10 +842,10 @@ export async function GET(
         created_at: bookingData.created_at,
         service: bookingData.service_items,
         customer: bookingData.customer,
-        Partners: bookingData.Partners ? {
-          id: bookingData.Partners.id,
-          full_name: bookingData.Partners.users?.full_name,
-          phone: bookingData.Partners.users?.phone,
+        worker: bookingData.worker ? {
+          id: bookingData.worker.id,
+          full_name: bookingData.worker.users?.full_name,
+          phone: bookingData.worker.users?.phone,
         } : null,
         images: imageUrls,
         payment: bookingData.payments || []
@@ -875,9 +875,9 @@ export async function GET(
         .eq('status', 'PENDING_ASSIGNMENT')
         .order('created_at', { ascending: false });
 
-      let availablePartnerss: any[] = [];
+      let availableWorkers: any[] = [];
 
-      // If a booking is selected, search nearby Partnerss via Haversine calculation
+      // If a booking is selected, search nearby workers via Haversine calculation
       if (bookingId) {
         const { data: targetJob } = await supabaseAdmin
           .from('bookings')
@@ -887,8 +887,8 @@ export async function GET(
 
         if (targetJob) {
           const supabaseAdminAny: any = supabaseAdmin;
-          const { data: nearbyPartnerss, error: rpcErr } = await supabaseAdminAny.rpc(
-            'find_nearby_Partnerss',
+          const { data: nearbyWorkers, error: rpcErr } = await supabaseAdminAny.rpc(
+            'find_nearby_workers',
             {
               p_lat: targetJob.lat,
               p_lng: targetJob.lng,
@@ -896,16 +896,16 @@ export async function GET(
             }
           );
 
-          if (!rpcErr && nearbyPartnerss) {
-            const PartnersIds = nearbyPartnerss.map((w: any) => w.Partners_id);
-            if (PartnersIds.length > 0) {
-              const { data: PartnersProfiles } = await supabaseAdmin
-                .from('Partnerss')
-                .select('id, rating, total_jobs, users(full_name, phone), Partners_profiles(skills, experience)')
-                .in('id', PartnersIds);
+          if (!rpcErr && nearbyWorkers) {
+            const workerIds = nearbyWorkers.map((w: any) => w.worker_id);
+            if (workerIds.length > 0) {
+               const { data: workerProfiles } = await supabaseAdmin
+                .from('workers')
+                .select('id, rating, total_jobs, users(full_name, phone), worker_profiles(skills, experience)')
+                .in('id', workerIds);
 
-              availablePartnerss = (PartnersProfiles || []).map((w: any) => {
-                const distanceObj = nearbyPartnerss.find((nw: any) => nw.Partners_id === w.id);
+              availableWorkers = (workerProfiles || []).map((w: any) => {
+                const distanceObj = nearbyWorkers.find((nw: any) => nw.worker_id === w.id);
                 return {
                   id: w.id,
                   name: w.users?.full_name,
@@ -913,29 +913,29 @@ export async function GET(
                   rating: w.rating,
                   distance_km: distanceObj ? Number(distanceObj.distance_km.toFixed(2)) : null,
                   total_jobs: w.total_jobs || 0,
-                  experience: w.Partners_profiles?.experience || 0,
-                  skills: w.Partners_profiles?.skills || []
+                  experience: w.worker_profiles?.experience || 0,
+                  skills: w.worker_profiles?.skills || []
                 };
               }).sort((a: any, b: any) => (a.distance_km ?? 9999) - (b.distance_km ?? 9999));
             }
           }
         }
       } else {
-        const { data: onlinePartnerss } = await supabaseAdmin
-          .from('Partnerss')
-          .select('id, rating, total_jobs, users(full_name, phone), Partners_profiles(skills, experience)')
+        const { data: onlineWorkers } = await supabaseAdmin
+          .from('workers')
+          .select('id, rating, total_jobs, users(full_name, phone), worker_profiles(skills, experience)')
           .eq('status', 'ONLINE')
           .eq('kyc_status', 'APPROVED');
 
-        availablePartnerss = (onlinePartnerss || []).map((w: any) => ({
+        availableWorkers = (onlineWorkers || []).map((w: any) => ({
           id: w.id,
           name: w.users?.full_name,
           phone: w.users?.phone,
           rating: w.rating,
           distance_km: null,
           total_jobs: w.total_jobs || 0,
-          experience: w.Partners_profiles?.experience || 0,
-          skills: w.Partners_profiles?.skills || []
+          experience: w.worker_profiles?.experience || 0,
+          skills: w.worker_profiles?.skills || []
         }));
       }
 
@@ -949,7 +949,7 @@ export async function GET(
           lng: j.lng,
           created_at: j.created_at
         })),
-        available_Partnerss: availablePartnerss
+        available_workers: availableWorkers
       });
     }
 
@@ -990,19 +990,19 @@ export async function GET(
       // 2. bank-accounts
       if (slug[1] === 'bank-accounts') {
         const { data, error } = await supabaseAdmin
-          .from('Partners_bank_accounts')
-          .select('*, Partnerss(users(full_name, phone))')
+          .from('worker_bank_accounts')
+          .select('*, workers(users(full_name, phone))')
           .order('is_verified', { ascending: false })
           .order('is_primary', { ascending: false })
           .order('created_at', { ascending: false });
         if (error) throw error;
 
-        // Deduplicate by Partners_id so each partner appears once
-        const seenPartnersIds = new Set<string>();
+        // Deduplicate by worker_id so each partner appears once
+        const seenWorkerIds = new Set<string>();
         const uniqueAccounts: any[] = [];
         for (const account of data || []) {
-          if (!seenPartnersIds.has(account.Partners_id)) {
-            seenPartnersIds.add(account.Partners_id);
+          if (!seenWorkerIds.has(account.worker_id)) {
+            seenWorkerIds.add(account.worker_id);
             uniqueAccounts.push(account);
           }
         }
@@ -1042,7 +1042,7 @@ export async function GET(
           .from('settlement_ledger')
           .select(`
             id,
-            Partners_id,
+            worker_id,
             booking_id,
             gross_amount,
             commission_amount,
@@ -1050,7 +1050,7 @@ export async function GET(
             status,
             razorpayx_transfer_id,
             created_at,
-            Partnerss:Partners_id(
+            workers:worker_id(
               id,
               users:id(full_name, phone)
             )
@@ -1058,28 +1058,28 @@ export async function GET(
           .eq('settlement_batch_id', batchId);
         if (iErr) throw iErr;
 
-        const PartnersIds = Array.from(new Set((items || []).map((it: any) => it.Partners_id)));
+        const workerIds = Array.from(new Set((items || []).map((it: any) => it.worker_id)));
         let bankMap = new Map();
-        if (PartnersIds.length > 0) {
+        if (workerIds.length > 0) {
           const { data: banks } = await supabaseAdmin
-            .from('Partners_bank_accounts')
-            .select('Partners_id, bank_name, account_last_four, ifsc_code, is_verified, provider_fund_account_id')
-            .in('Partners_id', PartnersIds);
-          (banks || []).forEach((b: any) => bankMap.set(b.Partners_id, b));
+            .from('worker_bank_accounts')
+            .select('worker_id, bank_name, account_last_four, ifsc_code, is_verified, provider_fund_account_id')
+            .in('worker_id', workerIds);
+          (banks || []).forEach((b: any) => bankMap.set(b.worker_id, b));
         }
 
-        const PartnersGroups = new Map();
+        const workerGroups = new Map();
         (items || []).forEach((it: any) => {
-          const wId = it.Partners_id;
+          const wId = it.worker_id;
           const bank = bankMap.get(wId);
-          const wName = it.Partnerss?.users?.full_name || 'Service Partner';
-          const wPhone = it.Partnerss?.users?.phone || '';
+          const wName = it.workers?.users?.full_name || 'Service Partner';
+          const wPhone = it.workers?.users?.phone || '';
 
-          if (!PartnersGroups.has(wId)) {
-            PartnersGroups.set(wId, {
-              PartnersId: wId,
-              PartnersName: wName,
-              PartnersPhone: wPhone,
+          if (!workerGroups.has(wId)) {
+            workerGroups.set(wId, {
+              workerId: wId,
+              workerName: wName,
+              workerPhone: wPhone,
               bankName: bank?.bank_name || 'Registered Bank',
               accountLastFour: bank?.account_last_four || 'XXXX',
               ifscCode: bank?.ifsc_code || '',
@@ -1095,7 +1095,7 @@ export async function GET(
             });
           }
 
-          const curr = PartnersGroups.get(wId);
+          const curr = workerGroups.get(wId);
           curr.grossAmount += Number(it.gross_amount || 0);
           curr.commissionAmount += Number(it.commission_amount || 0);
           curr.netAmount += Number(it.net_amount || 0);
@@ -1112,7 +1112,7 @@ export async function GET(
         return NextResponse.json({
           success: true,
           batch,
-          Partnerss: Array.from(PartnersGroups.values())
+          workers: Array.from(workerGroups.values())
         });
       }
 
@@ -1133,7 +1133,7 @@ export async function GET(
           .from('payouts')
           .select(`
             id,
-            Partners_id,
+            worker_id,
             amount,
             status,
             provider,
@@ -1146,7 +1146,7 @@ export async function GET(
             processed_at,
             created_at,
             updated_at,
-            Partnerss:Partners_id(
+            workers:worker_id(
               id,
               users:id(full_name, phone)
             )
@@ -1158,25 +1158,25 @@ export async function GET(
         return NextResponse.json({ payouts: payouts || [] });
       }
 
-      // 5. settlements/[Partners_id]
+      // 5. settlements/[worker_id]
       if (slug.length === 2) {
-        const PartnersId = slug[1];
+        const workerId = slug[1];
 
         const { data: userProfile } = await supabaseAdmin
           .from('users')
           .select('full_name, phone')
-          .eq('id', PartnersId)
+          .eq('id', workerId)
           .single();
 
         const { data: ledger } = await supabaseAdmin
           .from('settlement_ledger')
           .select('*, payment:payments(booking_id, amount)')
-          .eq('Partners_id', PartnersId)
+          .eq('worker_id', workerId)
           .order('created_at', { ascending: false });
 
         return NextResponse.json({
-          Partners_name: userProfile?.full_name || 'Partners',
-          Partners_phone: userProfile?.phone || '',
+          worker_name: userProfile?.full_name || 'Worker',
+          worker_phone: userProfile?.phone || '',
           history: ledger || []
         });
       }
@@ -1197,7 +1197,7 @@ export async function GET(
 
           let query = supabaseAdmin
             .from('settlement_ledger')
-            .select('*, Partners:Partnerss(users(full_name, phone))', { count: 'exact' });
+            .select('*, worker:workers(users(full_name, phone))', { count: 'exact' });
 
           if (status) query = query.eq('status', status);
           if (dateFrom) query = query.gte('created_at', dateFrom);
@@ -1212,9 +1212,9 @@ export async function GET(
           return NextResponse.json({
             settlements: (settlements || []).map((s: any) => ({
               id: s.id,
-              Partners_id: s.Partners_id,
-              Partners_name: s.Partners?.users?.full_name,
-              Partners_phone: s.Partners?.users?.phone,
+              worker_id: s.worker_id,
+              worker_name: s.worker?.users?.full_name,
+              worker_phone: s.worker?.users?.phone,
               gross_amount: s.gross_amount,
               commission_amount: s.commission_amount,
               net_amount: s.net_amount,
@@ -1236,7 +1236,7 @@ export async function GET(
           .from('settlement_ledger')
           .select(`
             id,
-            Partners_id,
+            worker_id,
             booking_id,
             gross_amount,
             commission_amount,
@@ -1245,7 +1245,7 @@ export async function GET(
             created_at,
             settlement_batch_id,
             updated_at,
-            Partnerss:Partners_id(
+            workers:worker_id(
               id,
               rating,
               users:id(full_name, phone)
@@ -1263,7 +1263,7 @@ export async function GET(
         if (!ledgerData || ledgerData.length === 0) {
           const { data: rawLedger } = await supabaseAdmin
             .from('settlement_ledger')
-            .select('*, Partnerss(users(full_name, phone))')
+            .select('*, workers(users(full_name, phone))')
             .order('created_at', { ascending: false })
             .limit(100);
           finalLedger = rawLedger || [];
@@ -1323,7 +1323,7 @@ export async function GET(
 
       let query = supabaseAdmin
         .from('payments')
-        .select('amount, admin_commission, Partners_share, paid_at')
+        .select('amount, admin_commission, worker_share, paid_at')
         .eq('status', 'SUCCESS');
 
       if (dateFrom) query = query.gte('paid_at', dateFrom);
@@ -1342,7 +1342,7 @@ export async function GET(
         const dateStr = p.paid_at ? p.paid_at.split('T')[0] : 'N/A';
         const amt = Number(p.amount);
         const comm = Number(p.admin_commission || amt * 0.15);
-        const share = Number(p.Partners_share || amt * 0.85);
+        const share = Number(p.worker_share || amt * 0.85);
 
         totalRev += amt;
         totalComm += comm;
@@ -1353,14 +1353,14 @@ export async function GET(
             period: dateStr,
             total_revenue: 0,
             admin_commission: 0,
-            Partners_share: 0,
+            worker_share: 0,
             booking_count: 0
           };
         }
 
         timeSeriesMap[dateStr].total_revenue += amt;
         timeSeriesMap[dateStr].admin_commission += comm;
-        timeSeriesMap[dateStr].Partners_share += share;
+        timeSeriesMap[dateStr].worker_share += share;
         timeSeriesMap[dateStr].booking_count += 1;
       });
 
@@ -1372,7 +1372,7 @@ export async function GET(
           total: totalRev,
           avg_per_booking: payments && payments.length > 0 ? Number((totalRev / payments.length).toFixed(2)) : 0,
           admin_share: totalComm,
-          Partners_share: totalShare
+          worker_share: totalShare
         }
       });
     }
@@ -1407,16 +1407,16 @@ export async function GET(
       });
     }
 
-    // O. reports/Partnerss
-    if (slug[0] === 'reports' && slug[1] === 'Partnerss') {
-      const { data: topPartnerss } = await supabaseAdmin
-        .from('Partnerss')
+    // O. reports/workers
+    if (slug[0] === 'reports' && slug[1] === 'workers') {
+      const { data: topWorkers } = await supabaseAdmin
+        .from('workers')
         .select('id, rating, total_jobs, users(full_name)')
         .order('total_jobs', { ascending: false })
         .limit(10);
 
       const { data: bestRated } = await supabaseAdmin
-        .from('Partnerss')
+        .from('workers')
         .select('id, rating, total_jobs, users(full_name)')
         .order('rating', { ascending: false })
         .limit(10);
@@ -1426,13 +1426,13 @@ export async function GET(
         { count: approvedCount },
         { count: rejectedCount }
       ] = await Promise.all([
-        supabaseAdmin.from('Partnerss').select('id', { count: 'exact', head: true }).eq('kyc_status', 'PENDING'),
-        supabaseAdmin.from('Partnerss').select('id', { count: 'exact', head: true }).eq('kyc_status', 'APPROVED'),
-        supabaseAdmin.from('Partnerss').select('id', { count: 'exact', head: true }).eq('kyc_status', 'REJECTED')
+        supabaseAdmin.from('workers').select('id', { count: 'exact', head: true }).eq('kyc_status', 'PENDING'),
+        supabaseAdmin.from('workers').select('id', { count: 'exact', head: true }).eq('kyc_status', 'APPROVED'),
+        supabaseAdmin.from('workers').select('id', { count: 'exact', head: true }).eq('kyc_status', 'REJECTED')
       ]);
 
       return NextResponse.json({
-        top_by_jobs: (topPartnerss || []).map((w: any) => ({
+        top_by_jobs: (topWorkers || []).map((w: any) => ({
           name: w.users?.full_name,
           jobs: w.total_jobs,
           rating: w.rating
@@ -1629,31 +1629,31 @@ export async function POST(
 
         const isVerified = action === 'VERIFY';
         const { data: account, error: updateErr } = await supabaseAdmin
-          .from('Partners_bank_accounts')
-          .update({
+          .from('worker_bank_accounts')
+          .update({ 
             is_verified: isVerified,
             verification_status: isVerified ? 'VERIFIED' : 'FAILED',
             is_primary: isVerified ? true : false,
-            updated_at: new Date().toISOString()
+            updated_at: new Date().toISOString() 
           })
           .eq('id', accountId)
-          .select('Partners_id')
+          .select('worker_id')
           .single();
 
         if (updateErr || !account) throw updateErr;
 
         if (isVerified) {
           await supabaseAdmin
-            .from('Partners_bank_accounts')
+            .from('worker_bank_accounts')
             .delete()
-            .eq('Partners_id', account.Partners_id)
+            .eq('worker_id', account.worker_id)
             .neq('id', accountId);
 
           try {
             const { DefaultPayoutProvider } = await import('@/lib/payouts/payout-provider');
             const provider = new DefaultPayoutProvider();
             const { data: fullAcc } = await supabaseAdmin
-              .from('Partners_bank_accounts')
+              .from('worker_bank_accounts')
               .select('*')
               .eq('id', accountId)
               .single();
@@ -1662,7 +1662,7 @@ export async function POST(
               const { data: userRec } = await supabaseAdmin
                 .from('users')
                 .select('full_name, email, phone')
-                .eq('id', fullAcc.Partners_id)
+                .eq('id', fullAcc.worker_id)
                 .maybeSingle();
 
               const userName = userRec?.full_name || fullAcc.account_holder_name || 'Volo Partner';
@@ -1676,10 +1676,10 @@ export async function POST(
                 account_holder_name: userName,
               };
 
-              const contactId = await provider.createContact(fullAcc.Partners_id, userName, userEmail, userPhone);
+              const contactId = await provider.createContact(fullAcc.worker_id, userName, userEmail, userPhone);
               const fundAccountId = await provider.createFundAccount(contactId, bankAccountWithContact);
               await supabaseAdmin
-                .from('Partners_bank_accounts')
+                .from('worker_bank_accounts')
                 .update({
                   beneficiary_id: fundAccountId,
                   provider_contact_id: contactId,
@@ -1767,7 +1767,7 @@ export async function POST(
     // A.2 services/categories
     if (slug[0] === 'services' && slug[1] === 'categories' && slug.length === 2) {
       const { data: { name, icon_url, sort_order, skills }, errorResponse } = await validateBody(request, z.any());
-      if (errorResponse) return errorResponse;
+    if (errorResponse) return errorResponse;
 
       if (!name) {
         return NextResponse.json({ error: 'Missing category name' }, { status: 400 });
@@ -1807,7 +1807,7 @@ export async function POST(
     if (slug[0] === 'services' && slug[1] === 'categories' && slug.length === 3) {
       const categoryId = slug[2];
       const { data: updateFields, errorResponse } = await validateBody(request, z.any());
-      if (errorResponse) return errorResponse;
+    if (errorResponse) return errorResponse;
 
       if (updateFields.name) {
         updateFields.name = toTitleCase(updateFields.name);
@@ -1849,7 +1849,7 @@ export async function POST(
 
     if (slug[0] === 'services' && slug.length === 1) {
       const { data: { category_id, name, description, base_price, estimated_mins, icon_url, skill_tag }, errorResponse } = await validateBody(request, z.any());
-      if (errorResponse) return errorResponse;
+    if (errorResponse) return errorResponse;
 
       if (!category_id || !name || !base_price) {
         return NextResponse.json({ error: 'Missing parameters' }, { status: 400 });
@@ -1892,20 +1892,20 @@ export async function POST(
 
     // B. manual-assignment
     if (slug[0] === 'manual-assignment' && slug.length === 1) {
-      const { data: { booking_id, Partners_id }, errorResponse } = await validateBody(request, z.any());
-      if (errorResponse) return errorResponse;
+      const { data: { booking_id, worker_id }, errorResponse } = await validateBody(request, z.any());
+    if (errorResponse) return errorResponse;
 
-      if (!booking_id || !Partners_id) {
+      if (!booking_id || !worker_id) {
         return NextResponse.json({ error: 'Missing parameters' }, { status: 400 });
       }
 
       // Execute row-locked Postgres Transaction RPC
       const supabaseAdminAny: any = supabaseAdmin;
       const { data: assignResult, error: assignErr } = await supabaseAdminAny.rpc(
-        'manual_assign_Partners',
+        'manual_assign_worker',
         {
           p_booking_id: booking_id,
-          p_Partners_id: Partners_id,
+          p_worker_id: worker_id,
           p_admin_id: session.user_id
         }
       );
@@ -1915,18 +1915,18 @@ export async function POST(
         if (errorMsg.includes('BOOKING_NOT_PEND')) {
           return NextResponse.json({ error: 'Booking is no longer pending assignment' }, { status: 409 });
         }
-        if (errorMsg.includes('Partners_NOT_AVAIL')) {
-          return NextResponse.json({ error: 'Partners is no longer online or approved' }, { status: 409 });
+        if (errorMsg.includes('WORKER_NOT_AVAIL')) {
+          return NextResponse.json({ error: 'Worker is no longer online or approved' }, { status: 409 });
         }
         return NextResponse.json({ error: 'Assignment failed' }, { status: 500 });
       }
 
       // Send Firebase Cloud Notification payloads
       const customerId = (await supabaseAdmin.from('bookings').select('customer_id').eq('id', booking_id).single()).data?.customer_id;
-
+      
       await Promise.all([
         dispatchNotification({
-          userId: Partners_id,
+          userId: worker_id,
           type: 'BOOKING_REQUEST',
           title: 'New Manual Assignment',
           body: 'You have been manually assigned a new booking by the administrator.'
@@ -1934,8 +1934,8 @@ export async function POST(
         dispatchNotification({
           userId: customerId,
           type: 'BOOKING_ACCEPTED',
-          title: 'Partners Dispatched',
-          body: 'A Partners has been manually assigned to your service request.'
+          title: 'Worker Dispatched',
+          body: 'A worker has been manually assigned to your service request.'
         })
       ]);
 
@@ -1945,36 +1945,36 @@ export async function POST(
         action: AuditAction.MANUAL_ASSIGNMENT,
         target_type: 'booking',
         target_id: booking_id,
-        metadata: { Partners_id, assigned_by: session.user_id }
+        metadata: { worker_id, assigned_by: session.user_id }
       });
 
-      return NextResponse.json({ success: true, message: 'Partners manually assigned successfully' });
+      return NextResponse.json({ success: true, message: 'Worker manually assigned successfully' });
     }
 
     // C. manual-assignment/reassign
     if (slug[0] === 'manual-assignment' && slug[1] === 'reassign') {
-      const { data: { booking_id, new_Partners_id }, errorResponse } = await validateBody(request, z.any());
-      if (errorResponse) return errorResponse;
+      const { data: { booking_id, new_worker_id }, errorResponse } = await validateBody(request, z.any());
+    if (errorResponse) return errorResponse;
 
-      if (!booking_id || !new_Partners_id) {
+      if (!booking_id || !new_worker_id) {
         return NextResponse.json({ error: 'Missing parameters' }, { status: 400 });
       }
 
       const { data: currentBooking } = await supabaseAdmin
         .from('bookings')
-        .select('Partners_id, customer_id')
+        .select('worker_id, customer_id')
         .eq('id', booking_id)
         .single();
 
-      const old_Partners_id = currentBooking?.Partners_id;
+      const old_worker_id = currentBooking?.worker_id;
 
       // Execute row-locked Postgres Transaction RPC
       const supabaseAdminAny: any = supabaseAdmin;
       const { data: reassignResult, error: reassignErr } = await supabaseAdminAny.rpc(
-        'manual_reassign_Partners',
+        'manual_reassign_worker',
         {
           p_booking_id: booking_id,
-          p_new_Partners_id: new_Partners_id,
+          p_new_worker_id: new_worker_id,
           p_admin_id: session.user_id
         }
       );
@@ -1986,7 +1986,7 @@ export async function POST(
       // Send notifications
       const notifyPromises = [
         dispatchNotification({
-          userId: new_Partners_id,
+          userId: new_worker_id,
           type: 'BOOKING_REQUEST',
           title: 'New Job Assigned',
           body: 'You have been reassigned a manual booking request.'
@@ -1994,15 +1994,15 @@ export async function POST(
         dispatchNotification({
           userId: currentBooking?.customer_id,
           type: 'BOOKING_ACCEPTED',
-          title: 'Partners Reassigned',
-          body: 'A new Partners has been assigned to your booking request.'
+          title: 'Worker Reassigned',
+          body: 'A new worker has been assigned to your booking request.'
         })
       ];
 
-      if (old_Partners_id) {
+      if (old_worker_id) {
         notifyPromises.push(
           dispatchNotification({
-            userId: old_Partners_id,
+            userId: old_worker_id,
             type: 'BOOKING_REJECTED',
             title: 'Job Unassigned',
             body: 'You have been unassigned from the booking.'
@@ -2018,20 +2018,20 @@ export async function POST(
         action: AuditAction.MANUAL_REASSIGNMENT,
         target_type: 'booking',
         target_id: booking_id,
-        metadata: { old_Partners_id, new_Partners_id, reassigned_by: session.user_id }
+        metadata: { old_worker_id, new_worker_id, reassigned_by: session.user_id }
       });
 
-      return NextResponse.json({ success: true, message: 'Partners reassigned successfully' });
+      return NextResponse.json({ success: true, message: 'Worker reassigned successfully' });
     }
 
-    // D. Partnerss/kyc or Partnerss/[id]/kyc
-    if (slug[0] === 'Partnerss' && (slug[1] === 'kyc' || (slug.length === 3 && slug[2] === 'kyc'))) {
+    // D. workers/kyc or workers/[id]/kyc
+    if (slug[0] === 'workers' && (slug[1] === 'kyc' || (slug.length === 3 && slug[2] === 'kyc'))) {
       const { data: body, errorResponse } = await validateBody(request, z.any());
-      if (errorResponse) return errorResponse;
-      const PartnersId = slug.length === 3 ? slug[1] : body.PartnersId;
+    if (errorResponse) return errorResponse;
+      const workerId = slug.length === 3 ? slug[1] : body.workerId;
       const { action, reason, fieldApproval } = body;
 
-      if (!PartnersId || !action) {
+      if (!workerId || !action) {
         return NextResponse.json({ error: 'Missing parameters' }, { status: 400 });
       }
 
@@ -2041,10 +2041,10 @@ export async function POST(
 
       const status = action === 'APPROVE' ? 'APPROVED' : 'REJECTED';
 
-      const { data: updatedPartners, error } = await supabaseAdmin
-        .from('Partnerss')
+      const { data: updatedWorker, error } = await supabaseAdmin
+        .from('workers')
         .update({ kyc_status: status })
-        .eq('id', PartnersId)
+        .eq('id', workerId)
         .select('*')
         .single();
 
@@ -2052,20 +2052,20 @@ export async function POST(
 
       if (action === 'APPROVE') {
         const { createWallet } = await import('@/lib/wallet-engine');
-        await createWallet(PartnersId);
+        await createWallet(workerId);
         // Note: Sign-in bonus deposits to Partner wallet after completing required orders configured in Admin Referral Rules
       }
 
-      // Update overall kyc checklist and remarks in Partners_kyc table
+      // Update overall kyc checklist and remarks in worker_kyc table
       await supabaseAdmin
-        .from('Partners_kyc')
+        .from('worker_kyc')
         .update({
           overall_status: status,
           remarks: reason || null,
           reviewed_by: session.user_id,
           reviewed_at: new Date().toISOString()
         })
-        .eq('Partners_id', PartnersId);
+        .eq('worker_id', workerId);
 
       // Update specific checklists if fieldApproval is provided
       if (fieldApproval) {
@@ -2079,11 +2079,11 @@ export async function POST(
         }
 
         await supabaseAdmin
-          .from('Partners_kyc')
+          .from('worker_kyc')
           .update(kycFieldsToUpdate)
-          .eq('Partners_id', PartnersId);
+          .eq('worker_id', workerId);
 
-        // Update individual document statuses in Partners_documents
+        // Update individual document statuses in worker_documents
         const docTypes = {
           aadhaar: ['AADHAAR_FRONT', 'AADHAAR_BACK'],
           pan: ['PAN_CARD'],
@@ -2101,33 +2101,33 @@ export async function POST(
           const fieldStatus = fieldApproval[field as keyof typeof docTypes];
           if (fieldStatus) {
             await supabaseAdmin
-              .from('Partners_documents')
+              .from('worker_documents')
               .update({ status: fieldStatus })
-              .eq('Partners_id', PartnersId)
+              .eq('worker_id', workerId)
               .in('document_type', types);
           }
         }
       } else if (action === 'APPROVE') {
         // Auto-approve all documents when approving KYC
         await supabaseAdmin
-          .from('Partners_kyc')
+          .from('worker_kyc')
           .update({
             aadhaar_status: 'APPROVED',
             pan_status: 'APPROVED',
             selfie_status: 'APPROVED',
             certificate_status: 'APPROVED'
           })
-          .eq('Partners_id', PartnersId);
+          .eq('worker_id', workerId);
 
         await supabaseAdmin
-          .from('Partners_documents')
+          .from('worker_documents')
           .update({ status: 'APPROVED' })
-          .eq('Partners_id', PartnersId);
+          .eq('worker_id', workerId);
       }
 
       // Dispatch alert notification
       await dispatchNotification({
-        userId: PartnersId,
+        userId: workerId,
         type: action === 'APPROVE' ? 'KYC_APPROVED' : 'KYC_REJECTED',
         title: action === 'APPROVE' ? 'KYC Approved' : 'KYC Status Update',
         body: action === 'APPROVE'
@@ -2135,28 +2135,28 @@ export async function POST(
           : `KYC Review Update. Remarks: ${reason || 'Document verification updated.'}`
       });
 
-      // Dispatch email notification to Partners
+      // Dispatch email notification to worker
       try {
-        const { data: PartnersUser } = await supabaseAdmin
-          .from('Partnerss')
+        const { data: workerUser } = await supabaseAdmin
+          .from('workers')
           .select('id, users(email, full_name)')
-          .eq('id', PartnersId)
+          .eq('id', workerId)
           .single();
 
-        const PartnersEmail = (PartnersUser as any)?.users?.email;
-        const PartnersName = (PartnersUser as any)?.users?.full_name || 'Partner';
+        const workerEmail = (workerUser as any)?.users?.email;
+        const workerName = (workerUser as any)?.users?.full_name || 'Partner';
 
-        if (PartnersEmail) {
+        if (workerEmail) {
           if (action === 'APPROVE') {
             await sendKycApprovedEmail({
-              PartnersEmail,
-              PartnersName,
-              PartnersId,
+              workerEmail,
+              workerName,
+              workerId,
             }).catch(e => console.error('[Email] KYC Approve error:', e?.message));
           } else {
             await sendKycRejectedEmail({
-              PartnersEmail,
-              PartnersName,
+              workerEmail,
+              workerName,
               remarks: reason || 'Document verification updated.',
             }).catch(e => console.error('[Email] KYC Reject error:', e?.message));
           }
@@ -2168,30 +2168,30 @@ export async function POST(
       // Write Audit Log
       await logAuditAction({
         admin_id: session.user_id,
-        action: action === 'APPROVE' ? AuditAction.Partners_KYC_APPROVED : AuditAction.Partners_KYC_REJECTED,
-        target_type: 'Partners',
-        target_id: PartnersId,
+        action: action === 'APPROVE' ? AuditAction.WORKER_KYC_APPROVED : AuditAction.WORKER_KYC_REJECTED,
+        target_type: 'worker',
+        target_id: workerId,
         metadata: { action, reason }
       });
 
-      return NextResponse.json({ success: true, Partners: updatedPartners });
+      return NextResponse.json({ success: true, worker: updatedWorker });
     }
 
-    // D.1 Partnerss/[id]/kyc-sync
-    if (slug[0] === 'Partnerss' && slug.length === 3 && slug[2] === 'kyc-sync') {
-      const PartnersId = slug[1];
+    // D.1 workers/[id]/kyc-sync
+    if (slug[0] === 'workers' && slug.length === 3 && slug[2] === 'kyc-sync') {
+      const workerId = slug[1];
 
-      const { data: Partners, error: PartnersErr } = await supabaseAdmin
-        .from('Partnerss')
+      const { data: worker, error: workerErr } = await supabaseAdmin
+        .from('workers')
         .select('kyc_status')
-        .eq('id', PartnersId)
+        .eq('id', workerId)
         .single();
 
-      if (PartnersErr || !Partners) {
-        return NextResponse.json({ error: 'Partners not found' }, { status: 404 });
+      if (workerErr || !worker) {
+        return NextResponse.json({ error: 'Worker not found' }, { status: 404 });
       }
 
-      const kycSync = await getPartnersKycSync(PartnersId, Partners.kyc_status);
+      const kycSync = await getWorkerKycSync(workerId, worker.kyc_status);
       if (!kycSync.can_sync) {
         return NextResponse.json(
           { error: kycSync.reason || 'KYC status is already in sync.' },
@@ -2199,10 +2199,10 @@ export async function POST(
         );
       }
 
-      if (Partners.kyc_status === 'APPROVED' && kycSync.portal_status !== 'APPROVED') {
+      if (worker.kyc_status === 'APPROVED' && kycSync.portal_status !== 'APPROVED') {
         // Sync portal status and all documents to APPROVED
         await supabaseAdmin
-          .from('Partners_kyc')
+          .from('worker_kyc')
           .update({
             overall_status: 'APPROVED',
             aadhaar_status: 'APPROVED',
@@ -2212,20 +2212,20 @@ export async function POST(
             reviewed_by: session.user_id,
             reviewed_at: new Date().toISOString()
           })
-          .eq('Partners_id', PartnersId);
+          .eq('worker_id', workerId);
 
         await supabaseAdmin
-          .from('Partners_documents')
+          .from('worker_documents')
           .update({ status: 'APPROVED' })
-          .eq('Partners_id', PartnersId);
+          .eq('worker_id', workerId);
 
         await logAuditAction({
           admin_id: session.user_id,
-          action: AuditAction.Partners_KYC_APPROVED,
-          target_type: 'Partners',
-          target_id: PartnersId,
+          action: AuditAction.WORKER_KYC_APPROVED,
+          target_type: 'worker',
+          target_id: workerId,
           metadata: {
-            action: 'SYNC_TO_Partners_KYC',
+            action: 'SYNC_TO_WORKER_KYC',
             previous_portal_status: kycSync.portal_status,
             reviewed_at: new Date().toISOString(),
           }
@@ -2234,24 +2234,24 @@ export async function POST(
         return NextResponse.json({ success: true, kyc_status: 'APPROVED', portal_status: 'APPROVED' });
       } else {
         const { error: updateErr } = await supabaseAdmin
-          .from('Partnerss')
+          .from('workers')
           .update({ kyc_status: 'APPROVED' })
-          .eq('id', PartnersId);
+          .eq('id', workerId);
 
         if (updateErr) throw updateErr;
 
         const { createWallet } = await import('@/lib/wallet-engine');
-        await createWallet(PartnersId);
+        await createWallet(workerId);
         // Note: Sign-in bonus deposits to Partner wallet after completing required orders configured in Admin Referral Rules
 
         await logAuditAction({
           admin_id: session.user_id,
-          action: AuditAction.Partners_KYC_APPROVED,
-          target_type: 'Partners',
-          target_id: PartnersId,
+          action: AuditAction.WORKER_KYC_APPROVED,
+          target_type: 'worker',
+          target_id: workerId,
           metadata: {
-            action: 'SYNC_FROM_Partners_KYC',
-            previous_status: Partners.kyc_status,
+            action: 'SYNC_FROM_WORKER_KYC',
+            previous_status: worker.kyc_status,
             reviewed_at: kycSync.reviewed_at,
           }
         });
@@ -2260,11 +2260,11 @@ export async function POST(
       }
     }
 
-    // D.2 Partnerss/[id]/status
-    if (slug[0] === 'Partnerss' && slug.length === 3 && slug[2] === 'status') {
-      const PartnersId = slug[1];
+    // D.2 workers/[id]/status
+    if (slug[0] === 'workers' && slug.length === 3 && slug[2] === 'status') {
+      const workerId = slug[1];
       const { data: { action }, errorResponse } = await validateBody(request, z.any());
-      if (errorResponse) return errorResponse;
+    if (errorResponse) return errorResponse;
 
       if (!action || !['ACTIVATE', 'SUSPEND'].includes(action)) {
         return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
@@ -2275,7 +2275,7 @@ export async function POST(
       const { data: updatedUser, error } = await supabaseAdmin
         .from('users')
         .update({ is_active: isActive, is_suspended: !isActive })
-        .eq('id', PartnersId)
+        .eq('id', workerId)
         .select('*')
         .single();
 
@@ -2283,37 +2283,37 @@ export async function POST(
 
       if (!isActive) {
         await supabaseAdmin
-          .from('Partnerss')
+          .from('workers')
           .update({ status: 'OFFLINE', updated_at: new Date().toISOString() })
-          .eq('id', PartnersId);
+          .eq('id', workerId);
       }
 
       // Write Audit Log
       await logAuditAction({
         admin_id: session.user_id,
-        action: isActive ? AuditAction.Partners_ACTIVATED : AuditAction.Partners_SUSPENDED,
-        target_type: 'Partners',
-        target_id: PartnersId,
+        action: isActive ? AuditAction.WORKER_ACTIVATED : AuditAction.WORKER_SUSPENDED,
+        target_type: 'worker',
+        target_id: workerId,
         metadata: { action }
       });
 
       return NextResponse.json({ success: true, user: updatedUser });
     }
 
-    // D.3 Partnerss/[id]/categories
-    if (slug[0] === 'Partnerss' && slug.length === 3 && slug[2] === 'categories') {
-      const PartnersId = slug[1];
+    // D.3 workers/[id]/categories
+    if (slug[0] === 'workers' && slug.length === 3 && slug[2] === 'categories') {
+      const workerId = slug[1];
       const { data: { categoryIds }, errorResponse } = await validateBody(request, z.any());
-      if (errorResponse) return errorResponse;
+    if (errorResponse) return errorResponse;
 
       if (!Array.isArray(categoryIds)) {
         return NextResponse.json({ error: 'categoryIds must be an array' }, { status: 400 });
       }
 
-      const { data: updatedPartners, error } = await supabaseAdmin
-        .from('Partnerss')
+      const { data: updatedWorker, error } = await supabaseAdmin
+        .from('workers')
         .update({ service_category_ids: categoryIds, updated_at: new Date().toISOString() })
-        .eq('id', PartnersId)
+        .eq('id', workerId)
         .select('*')
         .single();
 
@@ -2323,19 +2323,19 @@ export async function POST(
       await logAuditAction({
         admin_id: session.user_id,
         action: AuditAction.SETTINGS_UPDATED,
-        target_type: 'Partners',
-        target_id: PartnersId,
+        target_type: 'worker',
+        target_id: workerId,
         metadata: { service_category_ids: categoryIds }
       });
 
-      return NextResponse.json({ success: true, Partners: updatedPartners });
+      return NextResponse.json({ success: true, worker: updatedWorker });
     }
 
     // E. bookings/[id]/cancel
     if (slug[0] === 'bookings' && slug.length === 3 && slug[2] === 'cancel') {
       const bookingId = slug[1];
       const { data: { reason }, errorResponse } = await validateBody(request, z.any());
-      if (errorResponse) return errorResponse;
+    if (errorResponse) return errorResponse;
 
       if (!bookingId) {
         return NextResponse.json({ error: 'Missing parameters' }, { status: 400 });
@@ -2343,7 +2343,7 @@ export async function POST(
 
       const { data: booking, error: fetchErr } = await supabaseAdmin
         .from('bookings')
-        .select('Partners_id, customer_id')
+        .select('worker_id, customer_id')
         .eq('id', bookingId)
         .single();
 
@@ -2356,15 +2356,15 @@ export async function POST(
 
       if (cancelErr) throw cancelErr;
 
-      // Revert Partners status to ONLINE if they were matched
-      if (booking?.Partners_id) {
+      // Revert worker status to ONLINE if they were matched
+      if (booking?.worker_id) {
         await supabaseAdmin
-          .from('Partnerss')
+          .from('workers')
           .update({ status: 'ONLINE' })
-          .eq('id', booking.Partners_id);
+          .eq('id', booking.worker_id);
 
         await dispatchNotification({
-          userId: booking.Partners_id,
+          userId: booking.worker_id,
           type: 'BOOKING_REJECTED',
           title: 'Booking Cancelled',
           body: `Job booking ${bookingId} was cancelled by administrator.`
@@ -2394,7 +2394,7 @@ export async function POST(
     if (slug[0] === 'services' && slug.length === 2) {
       const serviceId = slug[1];
       const { data: updateFields, errorResponse } = await validateBody(request, z.any());
-      if (errorResponse) return errorResponse;
+    if (errorResponse) return errorResponse;
 
       if (updateFields.name) {
         updateFields.name = toTitleCase(updateFields.name);
@@ -2429,7 +2429,7 @@ export async function POST(
     // F. settings
     if (slug[0] === 'settings' && slug.length === 1) {
       const { data: settingsPayload, errorResponse } = await validateBody(request, z.any());
-      if (errorResponse) return errorResponse;
+    if (errorResponse) return errorResponse;
 
       // Ensure late cancellation fee operation is strictly disabled across the platform
       if (settingsPayload.customer_cancellation_travel_fee !== undefined) {
@@ -2447,11 +2447,11 @@ export async function POST(
       const promises = Object.entries(settingsPayload).map(([key, val]) => {
         return supabaseAdmin
           .from('platform_settings')
-          .upsert({
-            key,
-            value: String(val),
-            updated_by: session.user_id,
-            updated_at: new Date().toISOString()
+          .upsert({ 
+            key, 
+            value: String(val), 
+            updated_by: session.user_id, 
+            updated_at: new Date().toISOString() 
           }, { onConflict: 'key' });
       });
 
@@ -2596,7 +2596,7 @@ export async function POST(
 
           try {
             await supabaseAdmin
-              .from('Partnerss')
+              .from('workers')
               .update({ status: 'OFFLINE', is_available: false })
               .eq('id', targetUserId);
           } catch (e) {
@@ -2711,9 +2711,9 @@ export async function DELETE(
         return NextResponse.json({ error: delErr.message }, { status: 400 });
       }
 
-      return NextResponse.json({
-        success: true,
-        message: `Batch ${batch.batch_reference} deleted successfully. Associated ledger items have been reverted to PENDING.`
+      return NextResponse.json({ 
+        success: true, 
+        message: `Batch ${batch.batch_reference} deleted successfully. Associated ledger items have been reverted to PENDING.` 
       });
     }
 
@@ -2750,9 +2750,9 @@ export async function DELETE(
             metadata: { service_name: service?.name, type: 'soft_delete_due_to_bookings' }
           });
 
-          return NextResponse.json({
-            success: true,
-            message: 'Service is referenced by bookings. It was deactivated/soft-deleted instead.'
+          return NextResponse.json({ 
+            success: true, 
+            message: 'Service is referenced by bookings. It was deactivated/soft-deleted instead.' 
           });
         }
         throw deleteErr;
@@ -2811,9 +2811,9 @@ export async function DELETE(
             metadata: { category_name: category?.name, type: 'soft_delete_due_to_items_or_bookings' }
           });
 
-          return NextResponse.json({
-            success: true,
-            message: 'Category is referenced by service items or bookings. It was deactivated/soft-deleted instead.'
+          return NextResponse.json({ 
+            success: true, 
+            message: 'Category is referenced by service items or bookings. It was deactivated/soft-deleted instead.' 
           });
         }
         throw deleteErr;

@@ -26,24 +26,24 @@ export async function POST(request: Request) {
       // Find customers with no bookings in last 30 days
       const thirtyDaysAgo = new Date();
       thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-
+      
       const { data: activeUsers } = await supabaseAdmin
         .from('bookings')
         .select('customer_id')
         .gte('created_at', thirtyDaysAgo.toISOString());
-
+        
       const activeUserIds = (activeUsers as any[])?.map((b: any) => b.customer_id) || [];
-
+      
       const { data: users } = await supabaseAdmin
         .from('users')
         .select('id')
         .eq('role', 'customer')
         .eq('is_active', true);
-
+        
       userIdsToNotify = ((users as any[])?.map((u: any) => u.id) || []).filter(id => !activeUserIds.includes(id));
-    } else if (segment === 'ALL_PartnersS') {
-      const { data: Partnerss } = await supabaseAdmin.from('Partnerss').select('id');
-      userIdsToNotify = (Partnerss as any[])?.map((w: any) => w.id) || [];
+    } else if (segment === 'ALL_WORKERS') {
+      const { data: workers } = await supabaseAdmin.from('workers').select('id');
+      userIdsToNotify = (workers as any[])?.map((w: any) => w.id) || [];
     } else {
       return NextResponse.json({ error: 'Invalid segment selected.' }, { status: 400 });
     }
@@ -59,8 +59,8 @@ export async function POST(request: Request) {
 
     for (let i = 0; i < userIdsToNotify.length; i += batchSize) {
       const batch = userIdsToNotify.slice(i, i + batchSize);
-
-      const notificationPromises = batch.map(userId =>
+      
+      const notificationPromises = batch.map(userId => 
         dispatchNotification({
           userId,
           type: 'BROADCAST',
@@ -70,7 +70,7 @@ export async function POST(request: Request) {
         }).then(() => { successCount++; })
           .catch(() => { failureCount++; })
       );
-
+      
       await Promise.allSettled(notificationPromises);
     }
 
@@ -83,8 +83,8 @@ export async function POST(request: Request) {
       metadata: { segment, title, body, successCount, failureCount }
     });
 
-    return NextResponse.json({
-      success: true,
+    return NextResponse.json({ 
+      success: true, 
       message: `Notification dispatched to segment ${segment}.`,
       stats: { successCount, failureCount }
     });

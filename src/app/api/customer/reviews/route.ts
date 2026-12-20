@@ -15,7 +15,7 @@ export async function GET(request: Request) {
     // Fetch reviews left by this customer
     const { data: reviews, error } = await supabaseAdmin
       .from('reviews')
-      .select('*, bookings(service_items(name)), Partnerss(users(full_name))')
+      .select('*, bookings(service_items(name)), workers(users(full_name))')
       .eq('customer_id', customerId)
       .order('created_at', { ascending: false });
 
@@ -57,7 +57,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Rating must be an integer between 1 and 5.' }, { status: 400 });
     }
 
-    // 1. Fetch booking to ensure customer owns it, it is completed, and it has a Partners_id
+    // 1. Fetch booking to ensure customer owns it, it is completed, and it has a worker_id
     const { data: booking, error: bookingErr } = await supabaseAdmin
       .from('bookings')
       .select('*')
@@ -76,11 +76,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Reviews can only be submitted for completed service requests.' }, { status: 400 });
     }
 
-    if (!booking.Partners_id) {
-      return NextResponse.json({ error: 'No partner was assigned to this booking.' }, { status: 400 });
+    if (!booking.worker_id) {
+      return NextResponse.json({ error: 'No captain was assigned to this booking.' }, { status: 400 });
     }
 
-    const PartnersId = booking.Partners_id;
+    const workerId = booking.worker_id;
 
     // 2. Insert the review (using upsert/insert)
     // reviews table requires unique booking_id
@@ -90,7 +90,7 @@ export async function POST(request: Request) {
       .insert({
         booking_id,
         customer_id: customerId,
-        Partners_id: PartnersId,
+        worker_id: workerId,
         rating: ratingNum,
         review_text: comment || '',
         would_recommend: wouldRecommend,
@@ -108,20 +108,20 @@ export async function POST(request: Request) {
       throw reviewErr;
     }
 
-    // 3. Recalculate average rating of Partners
+    // 3. Recalculate average rating of worker
     const { data: allReviews, error: aggErr } = await supabaseAdmin
       .from('reviews')
       .select('rating')
-      .eq('Partners_id', PartnersId);
+      .eq('worker_id', workerId);
 
     if (!aggErr && allReviews && allReviews.length > 0) {
       const avgRating = allReviews.reduce((sum, r) => sum + Number(r.rating), 0) / allReviews.length;
 
-      // Update Partnerss rating
+      // Update workers rating
       await supabaseAdmin
-        .from('Partnerss')
+        .from('workers')
         .update({ rating: parseFloat(avgRating.toFixed(2)) })
-        .eq('id', PartnersId);
+        .eq('id', workerId);
     }
 
     return NextResponse.json({

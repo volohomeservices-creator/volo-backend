@@ -6,22 +6,22 @@ import { supabaseAdmin } from '@/lib/supabase-server';
 
 export async function PATCH(request: Request) {
   try {
-    const session = await requireRole(request, 'Partners');
-    const PartnersId = session.user_id;
+    const session = await requireRole(request, 'worker');
+    const workerId = session.user_id;
 
-    // 1. Fetch Partners KYC status
-    const { data: Partners, error: PartnersErr } = await supabaseAdmin
-      .from('Partnerss')
+    // 1. Fetch worker KYC status
+    const { data: worker, error: workerErr } = await supabaseAdmin
+      .from('workers')
       .select('kyc_status, status')
-      .eq('id', PartnersId)
+      .eq('id', workerId)
       .single();
 
-    if (PartnersErr || !Partners) {
-      return NextResponse.json({ error: 'Partners profile not found.' }, { status: 404 });
+    if (workerErr || !worker) {
+      return NextResponse.json({ error: 'Worker profile not found.' }, { status: 404 });
     }
 
     // 2. Enforce restriction: must be KYC APPROVED
-    if (Partners.kyc_status !== 'APPROVED') {
+    if (worker.kyc_status !== 'APPROVED') {
       return NextResponse.json(
         { error: 'KYC approval is required before accepting jobs.' },
         { status: 403 }
@@ -34,14 +34,14 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: 'Invalid status.' }, { status: 400 });
     }
 
-    // 3. Update status in Partnerss table
+    // 3. Update status in workers table
     const { error: updateErr } = await supabaseAdmin
-      .from('Partnerss')
+      .from('workers')
       .update({
         status,
         location_updated_at: new Date().toISOString()
       })
-      .eq('id', PartnersId);
+      .eq('id', workerId);
 
     if (updateErr) throw updateErr;
 
@@ -50,7 +50,7 @@ export async function PATCH(request: Request) {
       status
     });
   } catch (error: any) {
-    console.error('Error toggling Partners status:', error.message || error);
+    console.error('Error toggling worker status:', error.message || error);
     return NextResponse.json(
       { error: error.message || 'Internal server error' },
       { status: error.status || 500 }

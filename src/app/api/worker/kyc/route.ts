@@ -5,23 +5,23 @@ import { requireRole } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-server';
 import { ensureBucketsExist } from '@/lib/storage-setup';
 import { encryptBankAccount, decryptBankAccount } from '@/lib/settlement-engine';
-import { sendKycSubmissionAdminEmail, sendKycSubmissionPartnersAck } from '@/lib/email-service';
+import { sendKycSubmissionAdminEmail, sendKycSubmissionWorkerAck } from '@/lib/email-service';
 import { generatePartnersUniqueId } from '@/lib/partner-id';
 
 export async function GET(request: Request) {
   const cacheHeaders = { 'Cache-Control': 'no-store, max-age=0, must-revalidate' };
   try {
-    const session = await requireRole(request, 'Partners');
-    const PartnersId = session.user_id;
+    const session = await requireRole(request, 'worker');
+    const workerId = session.user_id;
 
     // Run bucket initialization checks
     await ensureBucketsExist();
 
     // Fetch documents metadata
     const { data: documents, error: docsErr } = await supabaseAdmin
-      .from('Partners_documents')
+      .from('worker_documents')
       .select('*')
-      .eq('Partners_id', PartnersId);
+      .eq('worker_id', workerId);
 
     if (docsErr) throw docsErr;
 
@@ -32,7 +32,7 @@ export async function GET(request: Request) {
 
       if (doc.document_type === 'PROFILE_PHOTO') {
         bucket = 'profile-images';
-        path = `Partners_${PartnersId}/profile.webp`;
+        path = `worker_${workerId}/profile.webp`;
       } else {
         bucket = 'kyc-docs';
         const fileMap: Record<string, string> = {
@@ -47,7 +47,7 @@ export async function GET(request: Request) {
           CERTIFICATE: 'certificate.webp'
         };
         const fname = fileMap[doc.document_type] || (doc.document_type.startsWith('EXPERIENCE_CERTIFICATE') ? `${doc.document_type.toLowerCase()}.webp` : 'certificate.webp');
-        path = doc.file_url || `Partners_${PartnersId}/${fname}`;
+        path = doc.file_url || `worker_${workerId}/${fname}`;
       }
 
       const { data } = await supabaseAdmin.storage
@@ -62,9 +62,9 @@ export async function GET(request: Request) {
 
     // Fetch overall KYC status
     const { data: kycState, error: kycErr } = await supabaseAdmin
-      .from('Partners_kyc')
+      .from('worker_kyc')
       .select('*')
-      .eq('Partners_id', PartnersId)
+      .eq('worker_id', workerId)
       .single();
 
     if (kycErr && kycErr.code !== 'PGRST116') throw kycErr;
@@ -73,58 +73,58 @@ export async function GET(request: Request) {
     const { data: userDetails } = await supabaseAdmin
       .from('users')
       .select('full_name')
-      .eq('id', PartnersId)
+      .eq('id', workerId)
       .single();
 
-    // Fetch bank account details, dob, and Partners_id_code from Partnerss table
-    let { data: PartnersData } = await supabaseAdmin
-      .from('Partnerss')
-      .select('bank_account_name, bank_account_number, bank_ifsc, dob, Partners_id_code')
-      .eq('id', PartnersId)
+    // Fetch bank account details, dob, and worker_id_code from workers table
+    let { data: workerData } = await supabaseAdmin
+      .from('workers')
+      .select('bank_account_name, bank_account_number, bank_ifsc, dob, worker_id_code')
+      .eq('id', workerId)
       .maybeSingle();
 
-    if (!PartnersData) {
+    if (!workerData) {
       await supabaseAdmin
-        .from('Partnerss')
+        .from('workers')
         .insert({
-          id: PartnersId,
+          id: workerId,
           status: 'OFFLINE',
           kyc_status: 'PENDING'
         });
 
-      const { data: createdPartners } = await supabaseAdmin
-        .from('Partnerss')
-        .select('bank_account_name, bank_account_number, bank_ifsc, dob, Partners_id_code')
-        .eq('id', PartnersId)
+      const { data: createdWorker } = await supabaseAdmin
+        .from('workers')
+        .select('bank_account_name, bank_account_number, bank_ifsc, dob, worker_id_code')
+        .eq('id', workerId)
         .maybeSingle();
 
-      PartnersData = createdPartners;
+      workerData = createdWorker;
     }
 
-    // Fetch bank account from Partners_bank_accounts (settlement source of truth)
+    // Fetch bank account from worker_bank_accounts (settlement source of truth)
     let { data: primaryBank } = await supabaseAdmin
-      .from('Partners_bank_accounts')
+      .from('worker_bank_accounts')
       .select('id, account_holder_name, bank_name, branch, account_type, account_last_four, ifsc_code, upi_id, is_verified, verification_status, is_primary')
-      .eq('Partners_id', PartnersId)
+      .eq('worker_id', workerId)
       .eq('is_primary', true)
       .maybeSingle();
 
     if (!primaryBank) {
       const { data: fallbackBank } = await supabaseAdmin
-        .from('Partners_bank_accounts')
+        .from('worker_bank_accounts')
         .select('id, account_holder_name, bank_name, branch, account_type, account_last_four, ifsc_code, upi_id, is_verified, verification_status, is_primary')
-        .eq('Partners_id', PartnersId)
+        .eq('worker_id', workerId)
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle();
       primaryBank = fallbackBank;
     }
 
-    // Fetch skills from Partners_profiles
+    // Fetch skills from worker_profiles
     const { data: profile } = await supabaseAdmin
-      .from('Partners_profiles')
+      .from('worker_profiles')
       .select('skills')
-      .eq('Partners_id', PartnersId)
+      .eq('worker_id', workerId)
       .maybeSingle();
 
     // Fetch active categories (strictly active, ordered, and deduplicated)
@@ -152,7 +152,7 @@ export async function GET(request: Request) {
       success: true,
       documents: docsWithUrls,
       kycState: kycState || {
-        Partners_id: PartnersId,
+        worker_id: workerId,
         aadhaar_status: 'PENDING',
         pan_status: 'PENDING',
         selfie_status: 'PENDING',
@@ -164,18 +164,18 @@ export async function GET(request: Request) {
       categories: categories || [],
       bankDetails: {
         full_name: userDetails?.full_name || '',
-        dob: PartnersData?.dob || '',
-        Partners_id_code: PartnersData?.Partners_id_code || '',
-        bank_account_name: primaryBank?.account_holder_name || PartnersData?.bank_account_name || '',
-        account_holder_name: primaryBank?.account_holder_name || PartnersData?.bank_account_name || '',
+        dob: workerData?.dob || '',
+        worker_id_code: workerData?.worker_id_code || '',
+        bank_account_name: primaryBank?.account_holder_name || workerData?.bank_account_name || '',
+        account_holder_name: primaryBank?.account_holder_name || workerData?.bank_account_name || '',
         bank_name: primaryBank?.bank_name || '',
         branch: primaryBank?.branch || '',
         account_type: primaryBank?.account_type || 'Savings',
-        bank_account_number: PartnersData?.bank_account_number || '',
-        account_last_four: primaryBank?.account_last_four || (PartnersData?.bank_account_number ? PartnersData.bank_account_number.slice(-4) : ''),
-        masked_account_number: primaryBank ? `•••• ${primaryBank.account_last_four}` : (PartnersData?.bank_account_number ? `•••• ${PartnersData.bank_account_number.slice(-4)}` : ''),
-        bank_ifsc: primaryBank?.ifsc_code || PartnersData?.bank_ifsc || '',
-        ifsc_code: primaryBank?.ifsc_code || PartnersData?.bank_ifsc || '',
+        bank_account_number: workerData?.bank_account_number || '',
+        account_last_four: primaryBank?.account_last_four || (workerData?.bank_account_number ? workerData.bank_account_number.slice(-4) : ''),
+        masked_account_number: primaryBank ? `•••• ${primaryBank.account_last_four}` : (workerData?.bank_account_number ? `•••• ${workerData.bank_account_number.slice(-4)}` : ''),
+        bank_ifsc: primaryBank?.ifsc_code || workerData?.bank_ifsc || '',
+        ifsc_code: primaryBank?.ifsc_code || workerData?.bank_ifsc || '',
         upi_id: primaryBank?.upi_id || '',
         verification_status: primaryBank?.verification_status || 'PENDING',
         is_verified: primaryBank?.is_verified ?? false
@@ -192,17 +192,17 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await requireRole(request, 'Partners');
-    const PartnersId = session.user_id;
+    const session = await requireRole(request, 'worker');
+    const workerId = session.user_id;
 
     // Run bucket initialization checks
     await ensureBucketsExist();
 
     // Fetch overall kyc status
     const { data: kycState } = await supabaseAdmin
-      .from('Partners_kyc')
+      .from('worker_kyc')
       .select('overall_status')
-      .eq('Partners_id', PartnersId)
+      .eq('worker_id', workerId)
       .single();
 
     if (kycState?.overall_status === 'APPROVED') {
@@ -238,7 +238,7 @@ export async function POST(request: Request) {
       const cleanAccountNo = (bank_account_number || '').toString().trim();
       const cleanIfsc = (ifsc_code || bank_ifsc || '').toString().trim().toUpperCase();
 
-      // If bank account is supplied, enforce strict validation and save to Partners_bank_accounts
+      // If bank account is supplied, enforce strict validation and save to worker_bank_accounts
       if (cleanAccountNo || cleanIfsc) {
         if (!cleanAccountNo || !/^\d{9,18}$/.test(cleanAccountNo)) {
           return NextResponse.json({
@@ -291,11 +291,11 @@ export async function POST(request: Request) {
         const encrypted = encryptBankAccount(cleanAccountNo);
         const lastFour = cleanAccountNo.slice(-4);
 
-        // Single Account Enforcement: Check if Partners already has a bank account record
+        // Single Account Enforcement: Check if worker already has a bank account record
         const { data: existingAccount } = await supabaseAdmin
-          .from('Partners_bank_accounts')
+          .from('worker_bank_accounts')
           .select('id, ifsc_code, account_last_four, account_number_encrypted, is_verified, verification_status')
-          .eq('Partners_id', PartnersId)
+          .eq('worker_id', workerId)
           .maybeSingle();
 
         if (existingAccount) {
@@ -336,7 +336,7 @@ export async function POST(request: Request) {
           }
 
           const { error: bankUpdateErr } = await supabaseAdmin
-            .from('Partners_bank_accounts')
+            .from('worker_bank_accounts')
             .update(updatePayload)
             .eq('id', existingAccount.id);
 
@@ -346,7 +346,7 @@ export async function POST(request: Request) {
         } else {
           // No record exists: insert a single record
           const bankInsertPayload: any = {
-            Partners_id: PartnersId,
+            worker_id: workerId,
             account_holder_name: rawHolder || 'Partner',
             bank_name: resolvedBankName || 'Bank',
             branch: isUpiValid ? `UPI:${rawUpi}` : (resolvedBranch || 'Branch'),
@@ -364,7 +364,7 @@ export async function POST(request: Request) {
           }
 
           const { error: bankAccErr } = await supabaseAdmin
-            .from('Partners_bank_accounts')
+            .from('worker_bank_accounts')
             .insert(bankInsertPayload);
 
           if (bankAccErr) {
@@ -384,27 +384,27 @@ export async function POST(request: Request) {
         updateData.dob = dmyMatch ? `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}` : rawDob;
       }
 
-      // Generate Partners_id_code if not already set (format: VT{Trade}{1001})
-      const { data: currentPartners } = await supabaseAdmin
-        .from('Partnerss')
-        .select('Partners_id_code, service_category_ids')
-        .eq('id', PartnersId)
+      // Generate worker_id_code if not already set (format: VT{Trade}{1001})
+      const { data: currentWorker } = await supabaseAdmin
+        .from('workers')
+        .select('worker_id_code, service_category_ids')
+        .eq('id', workerId)
         .single();
 
-      if (!currentPartners?.Partners_id_code) {
-        // Fetch Partners profile skills
+      if (!currentWorker?.worker_id_code) {
+        // Fetch worker profile skills
         const { data: wp } = await supabaseAdmin
-          .from('Partners_profiles')
+          .from('worker_profiles')
           .select('skills')
-          .eq('Partners_id', PartnersId)
+          .eq('worker_id', workerId)
           .maybeSingle();
 
         let categoryNames: string[] = [];
-        if (currentPartners?.service_category_ids && currentPartners.service_category_ids.length > 0) {
+        if (currentWorker?.service_category_ids && currentWorker.service_category_ids.length > 0) {
           const { data: catRows } = await supabaseAdmin
             .from('service_categories')
             .select('name')
-            .in('id', currentPartners.service_category_ids);
+            .in('id', currentWorker.service_category_ids);
           categoryNames = (catRows || []).map((c: any) => c.name);
         }
 
@@ -413,13 +413,13 @@ export async function POST(request: Request) {
           wp?.skills || [],
           categoryNames
         );
-        updateData.Partners_id_code = candidateCode;
+        updateData.worker_id_code = candidateCode;
       }
 
       const { error: updateBankErr } = await supabaseAdmin
-        .from('Partnerss')
+        .from('workers')
         .update(updateData)
-        .eq('id', PartnersId);
+        .eq('id', workerId);
 
       if (updateBankErr) throw updateBankErr;
 
@@ -428,23 +428,23 @@ export async function POST(request: Request) {
         const { error: updateUserErr } = await supabaseAdmin
           .from('users')
           .update({ full_name })
-          .eq('id', PartnersId);
+          .eq('id', workerId);
         if (updateUserErr) throw updateUserErr;
       }
 
-      // Save/Update skills in Partners_profiles
+      // Save/Update skills in worker_profiles
       if (Array.isArray(skills) && skills.length > 0) {
         const cleanSkills = skills.map((s: any) => String(s).trim()).filter(Boolean);
 
         const { error: profileErr } = await supabaseAdmin
-          .from('Partners_profiles')
+          .from('worker_profiles')
           .upsert({
-            Partners_id: PartnersId,
+            worker_id: workerId,
             skills: cleanSkills,
             city: 'Bangalore',
             state: 'Karnataka',
             updated_at: new Date().toISOString()
-          }, { onConflict: 'Partners_id' });
+          }, { onConflict: 'worker_id' });
 
         if (profileErr) throw profileErr;
 
@@ -476,16 +476,16 @@ export async function POST(request: Request) {
           }
 
           if (matchedCategoryId) {
-            const { error: PartnersCatErr } = await supabaseAdmin
-              .from('Partnerss')
+            const { error: workerCatErr } = await supabaseAdmin
+              .from('workers')
               .update({
                 service_category_ids: [matchedCategoryId],
                 updated_at: new Date().toISOString()
               })
-              .eq('id', PartnersId);
+              .eq('id', workerId);
 
-            if (PartnersCatErr) {
-              console.error('[KYC API] Failed to update Partners service_category_ids:', PartnersCatErr);
+            if (workerCatErr) {
+              console.error('[KYC API] Failed to update worker service_category_ids:', workerCatErr);
             }
           }
         } catch (err) {
@@ -495,22 +495,22 @@ export async function POST(request: Request) {
 
       // Update overall kyc status to PENDING on submission
       await supabaseAdmin
-        .from('Partners_kyc')
+        .from('worker_kyc')
         .update({
           overall_status: 'PENDING',
           submitted_at: new Date().toISOString(),
           remarks: null
         })
-        .eq('Partners_id', PartnersId);
+        .eq('worker_id', workerId);
 
-      // Fetch Partners user details
-      const { data: PartnersUser } = await supabaseAdmin
+      // Fetch worker user details
+      const { data: workerUser } = await supabaseAdmin
         .from('users')
         .select('full_name, email, phone')
-        .eq('id', PartnersId)
+        .eq('id', workerId)
         .single();
 
-      const PartnersDisplayName = rawHolder || full_name || PartnersUser?.full_name || 'Partner';
+      const workerDisplayName = rawHolder || full_name || workerUser?.full_name || 'Partner';
       const primaryTrade = Array.isArray(skills) && skills[0] ? String(skills[0]).trim() : 'General Trade';
 
       try {
@@ -524,32 +524,32 @@ export async function POST(request: Request) {
             user_id: adm.id,
             type: 'NEW_KYC_SUBMISSION',
             title: 'New Partner KYC Submitted',
-            body: `Partner ${PartnersDisplayName} has submitted documents & details for ${primaryTrade} verification.`,
+            body: `Partner ${workerDisplayName} has submitted documents & details for ${primaryTrade} verification.`,
             data: {
-              PartnersId,
-              PartnersName: PartnersDisplayName,
+              workerId,
+              workerName: workerDisplayName,
               trade: primaryTrade,
-              url: `/admin/partners/view?id=${PartnersId}`
+              url: `/admin/partners/view?id=${workerId}`
             }
           }));
           await supabaseAdmin.from('notifications').insert(adminNotifs);
         }
 
-        // Send Email Alert to Admin and Acknowledgment to Partners
+        // Send Email Alert to Admin and Acknowledgment to Worker
 
         await sendKycSubmissionAdminEmail({
-          PartnersId,
-          PartnersName: PartnersDisplayName,
-          PartnersPhone: PartnersUser?.phone || '',
-          PartnersEmail: PartnersUser?.email,
+          workerId,
+          workerName: workerDisplayName,
+          workerPhone: workerUser?.phone || '',
+          workerEmail: workerUser?.email,
           trade: primaryTrade,
         }).catch((err) => console.error('[KYC Submit] Admin email error:', err?.message || err));
 
-        if (PartnersUser?.email) {
-          await sendKycSubmissionPartnersAck({
-            PartnersEmail: PartnersUser.email,
-            PartnersName: PartnersDisplayName,
-          }).catch((err) => console.error('[KYC Submit] Partners ack email error:', err?.message || err));
+        if (workerUser?.email) {
+          await sendKycSubmissionWorkerAck({
+            workerEmail: workerUser.email,
+            workerName: workerDisplayName,
+          }).catch((err) => console.error('[KYC Submit] Worker ack email error:', err?.message || err));
         }
       } catch (notifErr) {
         console.error('[KYC Submit] Admin notification error:', notifErr);
@@ -587,11 +587,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Invalid document type' }, { status: 400 });
     }
 
-    // Upsert into Partners_documents
+    // Upsert into worker_documents
     const { error: docUpsertErr } = await supabaseAdmin
-      .from('Partners_documents')
+      .from('worker_documents')
       .upsert({
-        Partners_id: PartnersId,
+        worker_id: workerId,
         document_type,
         file_url,
         file_size,
@@ -599,12 +599,12 @@ export async function POST(request: Request) {
         status: 'PENDING',
         uploaded_at: new Date().toISOString()
       }, {
-        onConflict: 'Partners_id,document_type'
+        onConflict: 'worker_id,document_type'
       });
 
     if (docUpsertErr) throw docUpsertErr;
 
-    // Sync URLs to main Partnerss table for compatibility
+    // Sync URLs to main workers table for compatibility
     let syncData: any = {};
     if (document_type === 'AADHAAR_FRONT') syncData.aadhar_front_url = file_url;
     if (document_type === 'AADHAAR_BACK') syncData.aadhar_back_url = file_url;
@@ -616,13 +616,13 @@ export async function POST(request: Request) {
 
     if (Object.keys(syncData).length > 0) {
       const { error: syncErr } = await supabaseAdmin
-        .from('Partnerss')
+        .from('workers')
         .update(syncData)
-        .eq('id', PartnersId);
+        .eq('id', workerId);
       if (syncErr) throw syncErr;
     }
 
-    // Update matching fields in Partners_kyc status tracker
+    // Update matching fields in worker_kyc status tracker
     let kycStatusUpdate: any = {};
     if (document_type === 'AADHAAR_FRONT' || document_type === 'AADHAAR_BACK') {
       kycStatusUpdate.aadhaar_status = 'PENDING';
@@ -637,11 +637,11 @@ export async function POST(request: Request) {
       kycStatusUpdate.certificate_status = 'PENDING';
     }
 
-    // Get all uploaded document types for this Partners
+    // Get all uploaded document types for this worker
     const { data: currentDocs } = await supabaseAdmin
-      .from('Partners_documents')
+      .from('worker_documents')
       .select('document_type')
-      .eq('Partners_id', PartnersId);
+      .eq('worker_id', workerId);
 
     const uploadedTypes = currentDocs?.map(d => d.document_type) || [];
 
@@ -673,9 +673,9 @@ export async function POST(request: Request) {
 
     if (Object.keys(kycStatusUpdate).length > 0) {
       const { error: kycUpdateErr } = await supabaseAdmin
-        .from('Partners_kyc')
+        .from('worker_kyc')
         .update(kycStatusUpdate)
-        .eq('Partners_id', PartnersId);
+        .eq('worker_id', workerId);
 
       if (kycUpdateErr) throw kycUpdateErr;
     }

@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   try {
     const session = await requireRole(request, 'customer');
-    if (!session || !session.user_id) {
+    if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     const customerId = session.user_id;
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
     // Fetch historical bookings (completed or cancelled)
     const { data: bookings, count, error } = await supabaseAdmin
       .from('bookings')
-      .select('*, service_items(name, description, base_price, estimated_mins), Partnerss(users(full_name)), reviews(rating, comment:review_text)', { count: 'exact' })
+      .select('*, service_items(name, description, base_price, estimated_mins), workers(users(full_name)), reviews(rating, comment:review_text)', { count: 'exact' })
       .eq('customer_id', customerId)
       .in('status', ['COMPLETED', 'CANCELLED'])
       .order('created_at', { ascending: false })
@@ -27,7 +27,7 @@ export async function GET(request: Request) {
 
     if (error) throw error;
 
-    return NextResponse.json({
+    return NextResponse.json({ 
       bookings: bookings || [],
       total: count || 0,
       page,

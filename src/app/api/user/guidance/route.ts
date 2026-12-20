@@ -2,9 +2,9 @@ import { NextResponse } from 'next/server';
 import { requireSession } from '@/lib/auth';
 import {
   calculateCustomerCompletion,
-  calculatePartnersCompletion,
+  calculateWorkerCompletion,
   CUSTOMER_GUIDES,
-  Partners_GUIDES,
+  WORKER_GUIDES,
   getUserGuidanceProgress,
   updateUserGuidanceProgress,
 } from '@/lib/guidance-engine';
@@ -16,14 +16,14 @@ export async function GET(request: Request) {
   try {
     const session = await requireSession(request);
     const userId = session.user_id;
-    const role: GuidanceRole = session.role === 'Partners' ? 'Partners' : 'customer';
+    const role: GuidanceRole = session.role === 'worker' ? 'worker' : 'customer';
 
     const [progress, completion] = await Promise.all([
       getUserGuidanceProgress(userId, role),
-      role === 'Partners' ? calculatePartnersCompletion(userId) : calculateCustomerCompletion(userId),
+      role === 'worker' ? calculateWorkerCompletion(userId) : calculateCustomerCompletion(userId),
     ]);
 
-    const guides = role === 'Partners' ? Partners_GUIDES : CUSTOMER_GUIDES;
+    const guides = role === 'worker' ? WORKER_GUIDES : CUSTOMER_GUIDES;
 
     const response: GuidanceApiResponse = {
       progress,
@@ -47,7 +47,7 @@ export async function POST(request: Request) {
   try {
     const session = await requireSession(request);
     const userId = session.user_id;
-    const role: GuidanceRole = session.role === 'Partners' ? 'Partners' : 'customer';
+    const role: GuidanceRole = session.role === 'worker' ? 'worker' : 'customer';
 
     const body = await request.json().catch(() => ({}));
     const { completed_guides, dismissed_guides, current_flow, current_step } = body;
@@ -60,8 +60,8 @@ export async function POST(request: Request) {
     });
 
     const completion =
-      role === 'Partners' ? await calculatePartnersCompletion(userId) : await calculateCustomerCompletion(userId);
-    const guides = role === 'Partners' ? Partners_GUIDES : CUSTOMER_GUIDES;
+      role === 'worker' ? await calculateWorkerCompletion(userId) : await calculateCustomerCompletion(userId);
+    const guides = role === 'worker' ? WORKER_GUIDES : CUSTOMER_GUIDES;
 
     const response: GuidanceApiResponse = {
       progress: updatedProgress,

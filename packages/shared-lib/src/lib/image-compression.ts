@@ -13,30 +13,30 @@ export async function compressKycImage(file: File, documentType: string): Promis
     'WORK_PROOF',
     'ATTACHMENT'
   ].includes(documentType);
-
+  
   const options = {
     maxSizeMB: 0.098, // Strictly <= 100KB (~98KB target) for documents and certificates
     maxWidthOrHeight: isDocument ? 1200 : 800, // 1200px width for docs, 800px for photos
-    useWebPartners: true,
+    useWebWorker: true,
     fileType: 'image/webp',
     initialQuality: 0.85
   };
 
   try {
     const compressedBlob = await imageCompression(file, options);
-
+    
     // Create new WebP File object from the compressed blob
     const fileName = (file.name.substring(0, file.name.lastIndexOf('.')) || file.name)
       .replace(/[^a-zA-Z0-9_-]/g, '_');
     const webpFile = new File(
-      [compressedBlob],
-      `${fileName}.webp`,
+      [compressedBlob], 
+      `${fileName}.webp`, 
       {
         type: 'image/webp',
         lastModified: Date.now()
       }
     );
-
+    
     console.log(`[KYC Doc Compression] Original: ${(file.size / 1024).toFixed(1)}KB, Compressed: ${(webpFile.size / 1024).toFixed(1)}KB (<= 100KB)`);
     return webpFile;
   } catch (err) {
@@ -55,7 +55,7 @@ export async function compressCategoryImage(file: File): Promise<File> {
   const options = {
     maxSizeMB: 0.048, // Target strictly under 50KB (48KB limit)
     maxWidthOrHeight: 1000, // High-res width/height for premium crispness (Urban Company standard)
-    useWebPartners: true,
+    useWebWorker: true,
     fileType: 'image/webp',
     initialQuality: 0.90 // Start with high quality factor
   };
@@ -92,7 +92,7 @@ export async function compressServiceImage(file: File): Promise<File> {
   const options = {
     maxSizeMB: 0.075, // Strictly under 80KB (75KB max target)
     maxWidthOrHeight: 1200,
-    useWebPartners: true,
+    useWebWorker: true,
     fileType: 'image/webp',
     initialQuality: 0.85
   };
@@ -207,7 +207,7 @@ export async function convertToWebP(
   const options = {
     maxSizeMB: 2,
     maxWidthOrHeight,
-    useWebPartners: true,
+    useWebWorker: true,
     fileType: 'image/webp',
     initialQuality: quality
   };

@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
         .from('sessions')
         .update({ is_active: false })
         .eq('id', session.id);
-
+        
       await logAuthEvent(session.user_id, null, 'session_expired', null, request, session.device_id);
       return NextResponse.json({ error: 'Session expired' }, { status: 401, headers: cacheHeaders });
     }
@@ -58,8 +58,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Account suspended' }, { status: 403, headers: cacheHeaders });
     }
 
-    // Enforce max refresh limits (e.g. 500 for customer, 300 for Partners)
-    const maxRefreshes = user.role === 'Partners' ? 300 : 500;
+    // Enforce max refresh limits (e.g. 500 for customer, 300 for worker)
+    const maxRefreshes = user.role === 'worker' ? 300 : 500;
     if (session.refresh_count >= maxRefreshes) {
       await supabaseAdmin
         .from('sessions')
@@ -71,7 +71,7 @@ export async function POST(request: NextRequest) {
 
     // Rotate: generate new access + refresh tokens
     const newSession = await createSession(
-      { firebase_uid: user.firebase_uid, role: user.role as 'customer' | 'Partners' | 'admin', user_id: user.id },
+      { firebase_uid: user.firebase_uid, role: user.role as 'customer' | 'worker' | 'admin', user_id: user.id },
       session.auth_method,
       request,
       session.device_id

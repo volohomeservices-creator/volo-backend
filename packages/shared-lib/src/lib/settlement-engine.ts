@@ -15,14 +15,14 @@ export function decryptBankAccount(text: string) {
 }
 
 /**
- * calculatePartnersSettlement
+ * calculateWorkerSettlement
  * Returns: Gross Earnings, Commission, Net Earnings, Pending Amount, Processing Amount, Ready For Payout Amount
  */
-export async function calculatePartnersSettlement(PartnersId: string) {
+export async function calculateWorkerSettlement(workerId: string) {
   const { data: ledger, error } = await supabaseAdmin
     .from('settlement_ledger')
     .select('gross_amount, commission_amount, net_amount, status')
-    .eq('Partners_id', PartnersId);
+    .eq('worker_id', workerId);
 
   if (error || !ledger) return null;
 
@@ -66,7 +66,7 @@ export async function generateSettlementBatch(batchType: string = 'WEDNESDAY') {
     // 1. Fetch all PENDING settlements
     const { data: pendingSettlements, error: fetchErr } = await supabaseAdmin
       .from('settlement_ledger')
-      .select('id, Partners_id, gross_amount, commission_amount, net_amount')
+      .select('id, worker_id, gross_amount, commission_amount, net_amount')
       .eq('status', 'PENDING');
 
     if (fetchErr) throw fetchErr;
@@ -78,13 +78,13 @@ export async function generateSettlementBatch(batchType: string = 'WEDNESDAY') {
     let totalGross = 0;
     let totalCommission = 0;
     let totalNet = 0;
-    const PartnersIds = new Set<string>();
+    const workerIds = new Set<string>();
 
     pendingSettlements.forEach(s => {
       totalGross += Number(s.gross_amount || 0);
       totalCommission += Number(s.commission_amount || 0);
       totalNet += Number(s.net_amount || 0);
-      PartnersIds.add(s.Partners_id);
+      workerIds.add(s.worker_id);
     });
 
     const batchReference = `SET-${new Date().getFullYear()}-${batchType.substring(0, 3)}-${Math.floor(Math.random() * 1000).toString().padStart(3, '0')}`;
@@ -95,7 +95,7 @@ export async function generateSettlementBatch(batchType: string = 'WEDNESDAY') {
       .insert({
         batch_reference: batchReference,
         batch_type: batchType,
-        total_Partnerss: PartnersIds.size,
+        total_workers: workerIds.size,
         total_transactions: pendingSettlements.length,
         gross_amount: totalGross,
         commission_amount: totalCommission,

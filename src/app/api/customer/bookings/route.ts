@@ -15,7 +15,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   try {
     const session = await requireRole(request, 'customer');
-    if (!session || !session.user_id) {
+    if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     const customerId = session.user_id;
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
     // Fetch active bookings (not completed and not cancelled)
     const { data: bookings, error } = await supabaseAdmin
       .from('bookings')
-      .select('*, service_items(name, description, base_price, estimated_mins), Partnerss(users(full_name, phone))')
+      .select('*, service_items(name, description, base_price, estimated_mins), workers(users(full_name, phone))')
       .eq('customer_id', customerId)
       .not('status', 'in', '("COMPLETED","CANCELLED")')
       .order('created_at', { ascending: false });
@@ -43,7 +43,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const session = await requireRole(request, 'customer');
-    if (!session || !session.user_id) {
+    if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     const customerId = session.user_id;
@@ -94,14 +94,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Service item not found.' }, { status: 404 });
     }
 
-    const itemCount = Number(body.item_count || 1);
-
     // 2. Calculate authoritative pricing breakdown via central Pricing Engine
     const pricingBreakdown = await calculateCustomerCharges({
       serviceAmount: Number(item.base_price),
       serviceId: item.id,
       categoryId: item.category_id,
-      itemCount,
     });
 
     const basePrice = pricingBreakdown.serviceAmount;
@@ -386,12 +383,12 @@ export async function POST(request: Request) {
       const isScheduled = !!(scheduled_at && new Date(scheduled_at) > new Date());
       const formattedDate = isScheduled
         ? new Date(scheduled_at).toLocaleDateString('en-IN', {
-          timeZone: 'Asia/Kolkata',
-          month: 'short',
-          day: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit'
-        })
+            timeZone: 'Asia/Kolkata',
+            month: 'short',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit'
+          })
         : '';
 
       await dispatchNotification({
@@ -399,8 +396,8 @@ export async function POST(request: Request) {
         type: 'BOOKING_CREATED',
         title: isScheduled ? '📅 Scheduled Booking Confirmed' : 'Booking Confirmed',
         body: isScheduled
-          ? `Your service request for ${item.name} is scheduled for ${formattedDate}. Certified partner matching is underway.`
-          : `Your service request for ${item.name} is successfully registered. Matching nearby certified partners.`,
+          ? `Your service request for ${item.name} is scheduled for ${formattedDate}. Certified captain matching is underway.`
+          : `Your service request for ${item.name} is successfully registered. Matching nearby certified captains.`,
         data: { booking_id: booking.id, is_scheduled: isScheduled }
       });
 
@@ -416,7 +413,7 @@ export async function POST(request: Request) {
       bookingId: booking.id,
       slug,
       message: razorpayCheckout
-        ? 'Complete the Razorpay payment to dispatch a partner.'
+        ? 'Complete the Razorpay payment to dispatch a captain.'
         : 'Booking created successfully.',
       ...(razorpayCheckout ? { razorpay: razorpayCheckout } : {}),
     });

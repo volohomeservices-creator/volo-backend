@@ -11,9 +11,9 @@ import { z } from 'zod';
 
 // ─── Role & Status Enums ────────────────────────────────────
 
-export type UserRole = 'customer' | 'Partners' | 'admin';
+export type UserRole = 'customer' | 'worker' | 'admin';
 
-export enum PartnersStatus {
+export enum WorkerStatus {
   ONLINE = 'ONLINE',
   OFFLINE = 'OFFLINE',
   ON_JOB = 'ON_JOB',
@@ -39,9 +39,9 @@ export enum PaymentMode {
 
 export enum BookingStatus {
   PENDING_ASSIGNMENT = 'PENDING_ASSIGNMENT',
-  Partners_ASSIGNED = 'Partners_ASSIGNED',
-  Partners_ACCEPTED = 'Partners_ACCEPTED',
-  Partners_REJECTED = 'Partners_REJECTED',
+  WORKER_ASSIGNED = 'WORKER_ASSIGNED',
+  WORKER_ACCEPTED = 'WORKER_ACCEPTED',
+  WORKER_REJECTED = 'WORKER_REJECTED',
   ON_THE_WAY = 'ON_THE_WAY',
   ARRIVED = 'ARRIVED',
   IN_PROGRESS = 'IN_PROGRESS',
@@ -77,7 +77,7 @@ export enum NotificationType {
   BOOKING_REQUEST = 'BOOKING_REQUEST',
   BOOKING_ACCEPTED = 'BOOKING_ACCEPTED',
   BOOKING_REJECTED = 'BOOKING_REJECTED',
-  Partners_ARRIVING = 'Partners_ARRIVING',
+  WORKER_ARRIVING = 'WORKER_ARRIVING',
   JOB_STARTED = 'JOB_STARTED',
   JOB_COMPLETED = 'JOB_COMPLETED',
   PAYMENT_SUCCESS = 'PAYMENT_SUCCESS',
@@ -91,9 +91,9 @@ export enum NotificationType {
   MANUAL_ASSIGNMENT_REASSIGNED = 'MANUAL_ASSIGNMENT_REASSIGNED',
   MANUAL_ASSIGNMENT_EXPIRED = 'MANUAL_ASSIGNMENT_EXPIRED',
   BOOKING_TRACKING_STARTED = 'BOOKING_TRACKING_STARTED',
-  Partners_NEARBY = 'Partners_NEARBY',
+  WORKER_NEARBY = 'WORKER_NEARBY',
   ETA_UPDATED = 'ETA_UPDATED',
-  Partners_ARRIVED = 'Partners_ARRIVED',
+  WORKER_ARRIVED = 'WORKER_ARRIVED',
   ROUTE_STARTED = 'ROUTE_STARTED',
 }
 
@@ -112,9 +112,9 @@ export interface User {
   updated_at: string;
 }
 
-export interface Partners {
+export interface Worker {
   id: string;
-  status: PartnersStatus;
+  status: WorkerStatus;
   kyc_status: KycStatus;
   current_lat: number | null;
   current_lng: number | null;
@@ -157,7 +157,7 @@ export interface ServiceItem {
 export interface Booking {
   id: string;
   customer_id: string;
-  Partners_id: string | null;
+  worker_id: string | null;
   service_item_id: string;
   booking_type: BookingType;
   payment_mode: PaymentMode;
@@ -175,7 +175,7 @@ export interface Booking {
   updated_at: string;
   // Joined fields (optional, present when fetched with relations)
   service_items?: Pick<ServiceItem, 'name' | 'description' | 'base_price' | 'estimated_mins'>;
-  Partnerss?: { users?: Pick<User, 'full_name' | 'phone'> };
+  workers?: { users?: Pick<User, 'full_name' | 'phone'> };
 }
 
 export interface Payment {
@@ -186,7 +186,7 @@ export interface Payment {
   status: PaymentStatus;
   amount: number;
   admin_commission: number | null;
-  Partners_share: number | null;
+  worker_share: number | null;
   razorpay_order_id: string | null;
   razorpay_payment_id: string | null;
   razorpay_signature: string | null;
@@ -196,7 +196,7 @@ export interface Payment {
 
 export interface SettlementLedger {
   id: string;
-  Partners_id: string;
+  worker_id: string;
   payment_id: string;
   amount: number;
   status: SettlementStatus;
@@ -210,7 +210,7 @@ export interface SettlementLedger {
 
 export interface CommissionWalletTransaction {
   id: string;
-  Partners_id: string;
+  worker_id: string;
   booking_id: string | null;
   type: WalletTxnType;
   amount: number;
@@ -219,9 +219,9 @@ export interface CommissionWalletTransaction {
   created_at: string;
 }
 
-export interface PartnersLocationLog {
+export interface WorkerLocationLog {
   id: number;
-  Partners_id: string;
+  worker_id: string;
   booking_id: string | null;
   lat: number;
   lng: number;
@@ -243,15 +243,15 @@ export interface Review {
   id: string;
   booking_id: string;
   customer_id: string;
-  Partners_id: string;
+  worker_id: string;
   rating: number;
   comment: string | null;
   created_at: string;
 }
 
-export interface PartnersWallet {
+export interface WorkerWallet {
   id: string;
-  Partners_id: string;
+  worker_id: string;
   balance: number;
   minimum_balance: number;
   is_active: boolean;
@@ -261,7 +261,7 @@ export interface PartnersWallet {
 
 export interface WalletTransaction {
   id: string;
-  Partners_id: string;
+  worker_id: string;
   booking_id: string | null;
   type: string;
   amount: number | null;
@@ -271,9 +271,9 @@ export interface WalletTransaction {
   created_at: string;
 }
 
-export interface PartnersBankAccount {
+export interface WorkerBankAccount {
   id: string;
-  Partners_id: string;
+  worker_id: string;
   account_holder_name: string;
   bank_name: string;
   account_number_encrypted: string;
@@ -288,7 +288,7 @@ export interface SettlementBatch {
   id: string;
   batch_reference: string;
   batch_type: string;
-  total_Partnerss: number;
+  total_workers: number;
   total_transactions: number;
   gross_amount: number;
   commission_amount: number;
@@ -306,8 +306,6 @@ export interface AuthUser {
   role: UserRole;
   full_name: string | null;
   phone: string;
-  email?: string | null;
-  avatar_url?: string | null;
 }
 
 export interface LoginResponse {
@@ -387,7 +385,7 @@ export interface CreateBookingResponse {
 }
 
 export interface ProfileResponse {
-  user: User & { Partners?: any };
+  user: User & { worker?: any };
 }
 
 export interface NotificationsResponse {
@@ -422,7 +420,7 @@ export const ProfileUpdateSchema = z.object({
 
 // ─── Guidance & Onboarding Domain Types ──────────────────────
 
-export type GuidanceRole = 'customer' | 'Partners';
+export type GuidanceRole = 'customer' | 'worker';
 
 export interface ProfileCompletionItem {
   id: string;
@@ -436,7 +434,7 @@ export interface ProfileCompletionItem {
 export interface ProfileCompletionResult {
   percentage: number;
   isComplete: boolean;
-  isApproved?: boolean; // Specific to Partnerss/Partners
+  isApproved?: boolean;
   operationalStatus?: string; // PENDING, APPROVED, REJECTED, SUSPENDED
   completedItems: string[];
   missingItems: string[];
@@ -481,6 +479,5 @@ export interface GuidanceApiResponse {
   completion: ProfileCompletionResult;
   guides: GuideDefinition[];
 }
-
 
 

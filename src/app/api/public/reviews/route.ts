@@ -21,7 +21,7 @@ export async function GET(request: Request) {
         created_at,
         approved_at,
         customer:users!reviews_customer_id_fkey (full_name),
-        Partners:Partnerss!reviews_Partners_id_fkey (id, user:users!Partnerss_id_fkey (full_name)),
+        worker:workers!reviews_worker_id_fkey (id, user:users!workers_id_fkey (full_name)),
         bookings (id, service_items (name))
       `)
       .eq('is_approved', true)
@@ -74,7 +74,7 @@ export async function GET(request: Request) {
         text: r.review_text || '',
         comment: r.review_text || '',
         service_name: r.bookings?.service_items?.name || 'Home Service',
-        Partners_name: r.Partners?.user?.full_name || 'Volo Partner',
+        worker_name: r.worker?.user?.full_name || 'Volo Partner',
         is_featured: !!r.is_featured,
         would_recommend: r.would_recommend ?? true,
         created_at: r.created_at,

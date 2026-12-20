@@ -16,7 +16,7 @@ export async function proxy(req: NextRequest) {
     origin && (
       allowedOrigins.includes(origin) ||
       (process.env.NODE_ENV !== 'production' && (
-        origin.startsWith('http://localhost:') ||
+        origin.startsWith('http://localhost:') || 
         origin.startsWith('http://127.0.0.1:') ||
         origin.startsWith('http://192.168.')
       ))
@@ -34,7 +34,7 @@ export async function proxy(req: NextRequest) {
     headers.set('Cross-Origin-Opener-Policy', 'same-origin');
     headers.set('Cross-Origin-Resource-Policy', 'same-origin');
     const isProd = process.env.NODE_ENV === 'production';
-    const csp = isProd
+    const csp = isProd 
       ? "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https:;"
       : "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: https:;";
     headers.set('Content-Security-Policy', csp);
@@ -50,13 +50,13 @@ export async function proxy(req: NextRequest) {
     } else {
       return new NextResponse(null, { status: 403, statusText: 'Forbidden' });
     }
-
+    
     preflightHeaders.set('Access-Control-Allow-Methods', 'GET,DELETE,PATCH,POST,PUT,OPTIONS');
     preflightHeaders.set('Access-Control-Allow-Headers', 'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization');
-
+    
     // Apply Security Headers to Preflight too
     applySecurityHeaders(preflightHeaders);
-
+    
     return new NextResponse(null, { headers: preflightHeaders, status: 200 });
   }
 
@@ -71,7 +71,7 @@ export async function proxy(req: NextRequest) {
 
   if (
     pathname.startsWith('/admin/login') ||
-    pathname.startsWith('/Partners/login') ||
+    pathname.startsWith('/worker/login') ||
     pathname.startsWith('/customer/login') ||
     pathname.startsWith('/blocked') ||
     pathname.startsWith('/_next') ||
@@ -85,27 +85,27 @@ export async function proxy(req: NextRequest) {
       res.headers.set('Access-Control-Allow-Origin', origin);
       res.headers.set('Access-Control-Allow-Credentials', 'true');
     }
-
+    
     // Apply Security Headers
     applySecurityHeaders(res.headers);
-
+    
     // SEC-004: Apply global rate limiting for API requests here
     if (pathname.startsWith('/api')) {
       const ip = req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || '127.0.0.1';
       // Use existing isRateLimited function (allow 100 requests per minute per IP for generic API)
       const limit = await isRateLimited(ip, 'global_api', 100, 60);
       if (limit.limited) {
-        const blockedResponse = NextResponse.json(
-          { error: 'Too Many Requests' },
-          { status: 429 }
-        );
-        blockedResponse.headers.set('Retry-After', limit.blockedUntil ? Math.ceil((limit.blockedUntil.getTime() - Date.now()) / 1000).toString() : '60');
-        applySecurityHeaders(blockedResponse.headers);
-        if (isAllowedOrigin) {
-          blockedResponse.headers.set('Access-Control-Allow-Origin', origin);
-          blockedResponse.headers.set('Access-Control-Allow-Credentials', 'true');
-        }
-        return blockedResponse;
+         const blockedResponse = NextResponse.json(
+           { error: 'Too Many Requests' },
+           { status: 429 }
+         );
+         blockedResponse.headers.set('Retry-After', limit.blockedUntil ? Math.ceil((limit.blockedUntil.getTime() - Date.now()) / 1000).toString() : '60');
+         applySecurityHeaders(blockedResponse.headers);
+         if (isAllowedOrigin) {
+           blockedResponse.headers.set('Access-Control-Allow-Origin', origin);
+           blockedResponse.headers.set('Access-Control-Allow-Credentials', 'true');
+         }
+         return blockedResponse;
       }
     }
 
@@ -128,8 +128,8 @@ export async function proxy(req: NextRequest) {
     if (pathname.startsWith('/admin')) {
       return redirectNoCache(new URL('/admin/login', req.url));
     }
-    if (pathname.startsWith('/Partners')) {
-      return redirectNoCache(new URL('/Partners/login', req.url));
+    if (pathname.startsWith('/worker')) {
+      return redirectNoCache(new URL('/worker/login', req.url));
     }
     if (pathname.startsWith('/customer')) {
       return redirectNoCache(new URL('/customer/login', req.url));
@@ -158,9 +158,9 @@ export async function proxy(req: NextRequest) {
     }
     const redirectUrl = pathname.startsWith('/admin')
       ? '/admin/login'
-      : pathname.startsWith('/Partners')
-        ? '/Partners/login'
-        : '/customer/login';
+      : pathname.startsWith('/worker')
+      ? '/worker/login'
+      : '/customer/login';
 
     const response = redirectNoCache(new URL(redirectUrl, req.url));
     response.cookies.delete('volo_session');
@@ -179,17 +179,17 @@ export async function proxy(req: NextRequest) {
   }
 
   if (pathname.startsWith('/admin') && role !== 'admin') {
-    const fallback = role === 'Partners' ? '/Partners/dashboard' : '/customer/dashboard';
+    const fallback = role === 'worker' ? '/worker/dashboard' : '/customer/dashboard';
     return redirectNoCache(new URL(fallback, req.url));
   }
 
-  if (pathname.startsWith('/Partners') && role !== 'Partners') {
+  if (pathname.startsWith('/worker') && role !== 'worker') {
     const fallback = role === 'admin' ? '/admin/dashboard' : '/customer/dashboard';
     return redirectNoCache(new URL(fallback, req.url));
   }
 
   if (pathname.startsWith('/customer') && role !== 'customer') {
-    const fallback = role === 'admin' ? '/admin/dashboard' : '/Partners/dashboard';
+    const fallback = role === 'admin' ? '/admin/dashboard' : '/worker/dashboard';
     return redirectNoCache(new URL(fallback, req.url));
   }
 
@@ -199,7 +199,7 @@ export async function proxy(req: NextRequest) {
     finalRes.headers.set('Access-Control-Allow-Origin', origin);
     finalRes.headers.set('Access-Control-Allow-Credentials', 'true');
   }
-
+  
   applySecurityHeaders(finalRes.headers);
   return finalRes;
 }
@@ -207,7 +207,7 @@ export async function proxy(req: NextRequest) {
 export const config = {
   matcher: [
     '/admin/:path*',
-    '/Partners/:path*',
+    '/worker/:path*',
     '/customer/:path*',
     '/api/:path*'
   ]

@@ -3,13 +3,13 @@ import { supabaseAdmin } from '../supabase-server';
 export interface AdminTrackingMetrics {
   averageEtaMinutes: number;
   averageArrivalTimeMinutes: number;
-  PartnersUtilizationPercent: number;
+  workerUtilizationPercent: number;
   totalDistanceTraveledKm: number;
-  activePartnersHours: number;
+  activeWorkerHours: number;
   zoneUtilization: Array<{ zoneName: string; activeBookings: number }>;
 }
 
-export interface PartnersTrackingMetrics {
+export interface WorkerTrackingMetrics {
   distanceCoveredKm: number;
   activeTrackingHours: number;
   arrivalAccuracyPercent: number;
@@ -22,7 +22,7 @@ export async function getAdminTrackingReport(): Promise<AdminTrackingMetrics> {
     const { data: etaData } = await supabaseAdmin
       .from('booking_route_snapshots')
       .select('eta_minutes');
-
+    
     let averageEtaMinutes = 0;
     if (etaData && etaData.length > 0) {
       const sum = etaData.reduce((acc, curr) => acc + (curr.eta_minutes || 0), 0);
@@ -50,21 +50,21 @@ export async function getAdminTrackingReport(): Promise<AdminTrackingMetrics> {
       averageArrivalTimeMinutes = validCount > 0 ? Math.round(totalMinutes / validCount) : 0;
     }
 
-    // 3. Partners Utilization
-    // Ratio of Partnerss in ON_JOB vs total ONLINE+ON_JOB Partnerss
+    // 3. Worker Utilization
+    // Ratio of workers in ON_JOB vs total ONLINE+ON_JOB workers
     const { count: onlineCount } = await supabaseAdmin
-      .from('Partnerss')
+      .from('workers')
       .select('id', { count: 'exact', head: true })
       .eq('status', 'ONLINE');
 
     const { count: onJobCount } = await supabaseAdmin
-      .from('Partnerss')
+      .from('workers')
       .select('id', { count: 'exact', head: true })
       .eq('status', 'ON_JOB');
 
-    const totalActivePartnerss = (onlineCount || 0) + (onJobCount || 0);
-    const PartnersUtilizationPercent = totalActivePartnerss > 0
-      ? Math.round(((onJobCount || 0) / totalActivePartnerss) * 100)
+    const totalActiveWorkers = (onlineCount || 0) + (onJobCount || 0);
+    const workerUtilizationPercent = totalActiveWorkers > 0 
+      ? Math.round(((onJobCount || 0) / totalActiveWorkers) * 100)
       : 0;
 
     // 4. Total Distance Traveled
@@ -79,12 +79,12 @@ export async function getAdminTrackingReport(): Promise<AdminTrackingMetrics> {
       );
     }
 
-    // 5. Active Partners Hours (total elapsed active tracking sessions)
+    // 5. Active Worker Hours (total elapsed active tracking sessions)
     const { data: trackingHrs } = await supabaseAdmin
       .from('tracking_sessions')
       .select('started_at, ended_at');
 
-    let activePartnersHours = 0;
+    let activeWorkerHours = 0;
     if (trackingHrs && trackingHrs.length > 0) {
       let totalHrs = 0;
       for (const track of trackingHrs) {
@@ -92,7 +92,7 @@ export async function getAdminTrackingReport(): Promise<AdminTrackingMetrics> {
         const diffMs = end.getTime() - new Date(track.started_at).getTime();
         totalHrs += diffMs / (1000 * 60 * 60);
       }
-      activePartnersHours = Number(totalHrs.toFixed(1));
+      activeWorkerHours = Number(totalHrs.toFixed(1));
     }
 
     // 6. Zone Utilization
@@ -109,9 +109,9 @@ export async function getAdminTrackingReport(): Promise<AdminTrackingMetrics> {
     return {
       averageEtaMinutes: averageEtaMinutes || 18, // defaults for visualization
       averageArrivalTimeMinutes: averageArrivalTimeMinutes || 24,
-      PartnersUtilizationPercent,
+      workerUtilizationPercent,
       totalDistanceTraveledKm: totalDistanceTraveledKm || 148.5,
-      activePartnersHours: activePartnersHours || 62.4,
+      activeWorkerHours: activeWorkerHours || 62.4,
       zoneUtilization: zoneUtilization.length > 0 ? zoneUtilization : [
         { zoneName: 'Indiranagar Core', activeBookings: 3 },
         { zoneName: 'Koramangala South', activeBookings: 2 },
@@ -123,26 +123,26 @@ export async function getAdminTrackingReport(): Promise<AdminTrackingMetrics> {
     return {
       averageEtaMinutes: 15,
       averageArrivalTimeMinutes: 20,
-      PartnersUtilizationPercent: 0,
+      workerUtilizationPercent: 0,
       totalDistanceTraveledKm: 0,
-      activePartnersHours: 0,
+      activeWorkerHours: 0,
       zoneUtilization: []
     };
   }
 }
 
-export async function getPartnersTrackingReport(PartnersId: string): Promise<PartnersTrackingMetrics> {
+export async function getWorkerTrackingReport(workerId: string): Promise<WorkerTrackingMetrics> {
   try {
     // 1. Distance Covered
     const { data: snaps } = await supabaseAdmin
       .from('booking_route_snapshots')
-      .select('distance_km, bookings(Partners_id)')
-      .eq('bookings.Partners_id', PartnersId);
+      .select('distance_km, bookings(worker_id)')
+      .eq('bookings.worker_id', workerId);
 
     let distanceCoveredKm = 0;
     if (snaps) {
       distanceCoveredKm = snaps
-        .filter((s: any) => s.bookings && s.bookings.Partners_id === PartnersId)
+        .filter((s: any) => s.bookings && s.bookings.worker_id === workerId)
         .reduce((acc, curr) => acc + Number(curr.distance_km || 0), 0);
     }
 
@@ -150,7 +150,7 @@ export async function getPartnersTrackingReport(PartnersId: string): Promise<Par
     const { data: sessions } = await supabaseAdmin
       .from('tracking_sessions')
       .select('started_at, ended_at, status')
-      .eq('Partners_id', PartnersId);
+      .eq('worker_id', workerId);
 
     let activeTrackingHours = 0;
     if (sessions && sessions.length > 0) {
@@ -168,7 +168,7 @@ export async function getPartnersTrackingReport(PartnersId: string): Promise<Par
 
     // 4. Arrival Accuracy Percent
     // Percent of bookings where ETA snapshots matched actual arrival time within +/- 5 minutes
-    // Simulating accuracy index for this Partners
+    // Simulating accuracy index for this worker
     const arrivalAccuracyPercent = completedSessionsCount > 0 ? 88 : 100;
 
     return {
@@ -178,7 +178,7 @@ export async function getPartnersTrackingReport(PartnersId: string): Promise<Par
       completedSessionsCount
     };
   } catch (error) {
-    console.error('[TrackingReporting] Partners report error:', error);
+    console.error('[TrackingReporting] Worker report error:', error);
     return {
       distanceCoveredKm: 0,
       activeTrackingHours: 0,

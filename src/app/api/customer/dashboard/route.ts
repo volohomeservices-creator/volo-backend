@@ -7,9 +7,6 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   try {
     const session = await requireRole(request, 'customer');
-    if (!session || !session.user_id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
     const customerId = session.user_id;
 
     // Fetch user details, bookings, and reviews simultaneously in parallel
@@ -25,12 +22,12 @@ export async function GET(request: Request) {
         .single(),
       supabaseAdmin
         .from('bookings')
-        .select('id, customer_id, Partners_id, service_item_id, booking_type, payment_mode, status, address_line, lat, lng, scheduled_at, started_at, completed_at, total_amount, notes, otp, created_at, updated_at, service_items(name), Partnerss(users(full_name), Partners_live_locations_approx(latitude, longitude))')
+        .select('id, customer_id, worker_id, service_item_id, booking_type, payment_mode, status, address_line, lat, lng, scheduled_at, started_at, completed_at, total_amount, notes, otp, created_at, updated_at, service_items(name), workers(users(full_name), worker_live_locations_approx(latitude, longitude))')
         .eq('customer_id', customerId)
         .order('created_at', { ascending: false }),
       supabaseAdmin
         .from('reviews')
-        .select('id, booking_id, customer_id, Partners_id, rating, comment:review_text, created_at, bookings(service_items(name))')
+        .select('id, booking_id, customer_id, worker_id, rating, comment:review_text, created_at, bookings(service_items(name))')
         .eq('customer_id', customerId)
         .order('created_at', { ascending: false })
         .limit(5)
@@ -46,23 +43,23 @@ export async function GET(request: Request) {
     // Calculate metrics
     const totalBookings = bookings.length;
     const completedBookings = bookings.filter(b => b.status === 'COMPLETED').length;
-
-    // Pending includes PENDING_ASSIGNMENT, Partners_ASSIGNED, or Partners_ACCEPTED
-    const pendingBookings = bookings.filter(b =>
-      b.status === 'PENDING_ASSIGNMENT' ||
-      b.status === 'Partners_ASSIGNED' ||
-      b.status === 'Partners_ACCEPTED'
+    
+    // Pending includes PENDING_ASSIGNMENT, WORKER_ASSIGNED, or WORKER_ACCEPTED
+    const pendingBookings = bookings.filter(b => 
+      b.status === 'PENDING_ASSIGNMENT' || 
+      b.status === 'WORKER_ASSIGNED' || 
+      b.status === 'WORKER_ACCEPTED'
     ).length;
 
     // Upcoming & active booked services: bookings that are not completed or cancelled
-    const upcomingBookings = bookings.filter(b =>
-      b.status !== 'COMPLETED' &&
+    const upcomingBookings = bookings.filter(b => 
+      b.status !== 'COMPLETED' && 
       b.status !== 'CANCELLED'
     ).length;
 
     // Active Bookings: any open, assigned, or in-flight bookings
-    const activeList = bookings.filter(b =>
-      b.status !== 'COMPLETED' &&
+    const activeList = bookings.filter(b => 
+      b.status !== 'COMPLETED' && 
       b.status !== 'CANCELLED'
     );
 
@@ -72,7 +69,7 @@ export async function GET(request: Request) {
     const totalFields = 4;
     if (user.full_name) completedFields++;
     if (user.email) completedFields++;
-
+    
     // Check if default customer_address exists
     const { data: defaultAddr } = await supabaseAdmin
       .from('customer_addresses')
@@ -112,8 +109,8 @@ export async function GET(request: Request) {
         pending: pendingBookings,
         upcoming: upcomingBookings
       },
-      upcomingBookingsList: bookings.filter(b =>
-        b.status !== 'COMPLETED' &&
+      upcomingBookingsList: bookings.filter(b => 
+        b.status !== 'COMPLETED' && 
         b.status !== 'CANCELLED'
       ),
       activeBookings: activeList,

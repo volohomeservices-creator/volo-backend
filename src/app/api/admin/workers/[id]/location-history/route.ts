@@ -8,8 +8,8 @@ export async function GET(
 ) {
   try {
     await requireRole(request, 'admin');
-    const { id: PartnersId } = await params;
-
+    const { id: workerId } = await params;
+    
     const { searchParams } = new URL(request.url);
     const bookingId = searchParams.get('booking_id');
 
@@ -33,16 +33,16 @@ export async function GET(
     const endTime = booking.completed_at || new Date().toISOString();
 
     const { data: locations, error: locError } = await supabaseAdmin
-      .from('Partners_location_logs')
+      .from('worker_location_logs')
       .select('lat, lng, recorded_at')
-      .eq('Partners_id', PartnersId)
+      .eq('worker_id', workerId)
       .gte('recorded_at', startTime)
       .lte('recorded_at', endTime)
       .order('recorded_at', { ascending: true });
 
     if (locError) throw locError;
 
-    return NextResponse.json({
+    return NextResponse.json({ 
       locations: locations || [],
       customerLocation: { lat: booking.lat, lng: booking.lng }
     });

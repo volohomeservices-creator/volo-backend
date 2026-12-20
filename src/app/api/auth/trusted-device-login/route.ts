@@ -102,18 +102,18 @@ export async function POST(request: Request) {
     if (user.role === 'customer') {
       redirectTo = !user.full_name ? '/customer/onboarding' : '/customer/dashboard';
     } else {
-      // Partners
-      const { data: PartnersProfile } = await supabaseAdmin
-        .from('Partnerss')
+      // Worker
+      const { data: workerProfile } = await supabaseAdmin
+        .from('workers')
         .select('kyc_status')
         .eq('id', user.id)
         .maybeSingle();
 
-      if (PartnersProfile?.kyc_status === 'REJECTED') {
+      if (workerProfile?.kyc_status === 'REJECTED') {
         return NextResponse.json({ error: 'KYC_REJECTED' }, { status: 403, headers: cacheHeaders });
       }
 
-      redirectTo = PartnersProfile?.kyc_status === 'APPROVED' ? '/Partners/dashboard' : '/Partners/kyc';
+      redirectTo = workerProfile?.kyc_status === 'APPROVED' ? '/worker/dashboard' : '/worker/kyc';
     }
 
     // Log success (asynchronously, do not block response)

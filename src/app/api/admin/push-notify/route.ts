@@ -42,11 +42,11 @@ export async function POST(request: Request) {
         sentCount = userIds.length;
       }
 
-    } else if (target === 'all_Partnerss') {
+    } else if (target === 'all_workers') {
       const { data: users } = await supabaseAdmin
         .from('users')
         .select('id')
-        .eq('role', 'Partners')
+        .eq('role', 'worker')
         .eq('is_active', true);
 
       const userIds = (users || []).map((u: any) => u.id);

@@ -2,23 +2,23 @@ import { supabaseAdmin } from '../supabase-server';
 
 /**
  * Cleanup location intelligence history records based on retention policies:
- * - Partners_live_locations: keep latest only (handled automatically by upsert)
- * - Partners_location_history: keep 90 days
+ * - worker_live_locations: keep latest only (handled automatically by upsert)
+ * - worker_location_history: keep 90 days
  * - booking_tracking_events: keep 180 days
  * - booking_route_snapshots: keep 180 days
  */
 export async function runLocationRetentionCleanup(): Promise<{ success: boolean; deletedCount?: number }> {
   try {
     const now = new Date();
-
+    
     const date90DaysAgo = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000).toISOString();
     const date180DaysAgo = new Date(now.getTime() - 180 * 24 * 60 * 60 * 1000).toISOString();
 
     console.log('[LocationCleanup] Starting database retention cleanup...');
 
-    // 1. Partners_location_history (90 days)
+    // 1. worker_location_history (90 days)
     const { error: errHist } = await supabaseAdmin
-      .from('Partners_location_history')
+      .from('worker_location_history')
       .delete()
       .lt('created_at', date90DaysAgo);
 

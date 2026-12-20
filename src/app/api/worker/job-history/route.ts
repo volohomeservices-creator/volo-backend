@@ -5,12 +5,12 @@ import { getPaginationParams } from '@/lib/pagination';
 
 export async function GET(request: Request) {
   try {
-    const session = await requireRole(request, 'Partners');
-    const PartnersId = session.user_id;
+    const session = await requireRole(request, 'worker');
+    const workerId = session.user_id;
 
     const { searchParams } = new URL(request.url);
     const { page, limit, offset } = getPaginationParams(searchParams);
-
+    
     const status = searchParams.get('status') || ''; // COMPLETED or CANCELLED
     const dateFrom = searchParams.get('date_from') || '';
     const dateTo = searchParams.get('date_to') || '';
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
     let query = supabaseAdmin
       .from('bookings')
       .select('*, service_items!inner(name), customer:users!bookings_customer_id_fkey(full_name, phone)', { count: 'exact' })
-      .eq('Partners_id', PartnersId);
+      .eq('worker_id', workerId);
 
     // Filter by completed or cancelled status
     if (status) {

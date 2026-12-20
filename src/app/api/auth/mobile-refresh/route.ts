@@ -79,7 +79,7 @@ export async function POST(request: Request) {
     }
 
     // Enforce max refresh limits (same policy as web)
-    const maxRefreshes = user.role === 'Partners' ? 300 : 500;
+    const maxRefreshes = user.role === 'worker' ? 300 : 500;
     if (session.refresh_count >= maxRefreshes) {
       await supabaseAdmin
         .from('sessions')
@@ -96,7 +96,7 @@ export async function POST(request: Request) {
     const newSession = await createSession(
       {
         firebase_uid: user.firebase_uid,
-        role: user.role as 'customer' | 'Partners' | 'admin',
+        role: user.role as 'customer' | 'worker' | 'admin',
         user_id: user.id
       },
       session.auth_method,

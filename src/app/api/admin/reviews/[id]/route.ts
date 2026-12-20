@@ -78,10 +78,10 @@ export async function DELETE(
     await requireRole(request, 'admin');
     const { id } = await props.params;
 
-    // Fetch review before deleting to check Partners for rating recalculation
+    // Fetch review before deleting to check worker for rating recalculation
     const { data: review } = await supabaseAdmin
       .from('reviews')
-      .select('Partners_id')
+      .select('worker_id')
       .eq('id', id)
       .single();
 
@@ -92,12 +92,12 @@ export async function DELETE(
 
     if (error) throw error;
 
-    // Recalculate Partners rating if Partners_id was present
-    if (review?.Partners_id) {
+    // Recalculate worker rating if worker_id was present
+    if (review?.worker_id) {
       const { data: remainingReviews } = await supabaseAdmin
         .from('reviews')
         .select('rating')
-        .eq('Partners_id', review.Partners_id);
+        .eq('worker_id', review.worker_id);
 
       const count = remainingReviews?.length || 0;
       const newAvg = count > 0
@@ -105,9 +105,9 @@ export async function DELETE(
         : 5.0;
 
       await supabaseAdmin
-        .from('Partnerss')
+        .from('workers')
         .update({ rating: parseFloat(newAvg.toFixed(2)) })
-        .eq('id', review.Partners_id);
+        .eq('id', review.worker_id);
     }
 
     return NextResponse.json({ success: true, message: 'Review deleted successfully.' });

@@ -2,13 +2,13 @@ import 'server-only';
 import { supabaseAdmin } from './supabase-server';
 import { logAuditAction } from './audit';
 import { dispatchNotification, dispatchBulkNotifications } from './notification-dispatcher';
-import { AuditAction, BookingStatus, AssignmentQueuePartners } from '@/types';
+import { AuditAction, BookingStatus, AssignmentQueueWorker } from '@/types';
 
 let cachedSystemAdminId: string | null = null;
 
 async function getSystemAdminId(): Promise<string> {
   if (cachedSystemAdminId) return cachedSystemAdminId;
-
+  
   if (process.env.SYSTEM_USER_ID) {
     cachedSystemAdminId = process.env.SYSTEM_USER_ID;
     return cachedSystemAdminId;
@@ -32,7 +32,7 @@ async function getSystemAdminId(): Promise<string> {
 
 /**
  * Starts the assignment process for a given booking.
- * Excludes any rejectors, partitions eligible Partnerss into groups,
+ * Excludes any rejectors, partitions eligible workers into groups,
  * and starts broadcasting to the first group.
  */
 export async function startAssignment(bookingId: string): Promise<string> {
@@ -75,9 +75,9 @@ export async function startAssignment(bookingId: string): Promise<string> {
     .single();
   const radiusKm = radiusData ? parseFloat(radiusData.value) : 30;
 
-  // 3. Find nearby eligible Partnerss
-  const { data: Partnerss, error: rpcErr } = await supabaseAdmin.rpc(
-    'find_nearby_eligible_Partnerss',
+  // 3. Find nearby eligible workers
+  const { data: workers, error: rpcErr } = await supabaseAdmin.rpc(
+    'find_nearby_eligible_workers',
     {
       p_lat: booking.lat,
       p_lng: booking.lng,
@@ -90,16 +90,16 @@ export async function startAssignment(bookingId: string): Promise<string> {
   );
 
   if (rpcErr) {
-    console.error('[Assignment Engine] Error finding nearby Partnerss:', rpcErr);
+    console.error('[Assignment Engine] Error finding nearby workers:', rpcErr);
     throw rpcErr;
   }
 
-  const typedPartnerss = (Partnerss || []) as AssignmentQueuePartners[];
+  const typedWorkers = (workers || []) as AssignmentQueueWorker[];
 
-  // 4. If Partnerss array is empty, transition booking to MANUAL_ASSIGNMENT_REQUIRED
-  if (typedPartnerss.length === 0) {
-    console.log(`[Assignment Engine] No eligible Partnerss found for booking ${bookingId}`);
-
+  // 4. If workers array is empty, transition booking to MANUAL_ASSIGNMENT_REQUIRED
+  if (typedWorkers.length === 0) {
+    console.log(`[Assignment Engine] No eligible workers found for booking ${bookingId}`);
+    
     await supabaseAdmin
       .from('bookings')
       .update({
@@ -120,7 +120,7 @@ export async function startAssignment(bookingId: string): Promise<string> {
         userIds: adminUserIds,
         type: 'LOW_WALLET_BALANCE',
         title: 'Manual Assignment Required',
-        body: `No eligible Partnerss found nearby for booking ${bookingId}. Manual assignment is required.`,
+        body: `No eligible workers found nearby for booking ${bookingId}. Manual assignment is required.`,
         data: { booking_id: bookingId }
       });
     }
@@ -130,25 +130,25 @@ export async function startAssignment(bookingId: string): Promise<string> {
       action: AuditAction.ASSIGNMENT_MANUAL_REQUIRED,
       target_type: 'booking',
       target_id: bookingId,
-      metadata: { booking_id: bookingId, reason: 'NO_PartnersS_FOUND' }
+      metadata: { booking_id: bookingId, reason: 'NO_WORKERS_FOUND' }
     });
 
-    return 'NO_PartnersS';
+    return 'NO_WORKERS';
   }
 
-  // 5. Create groups from Partnerss array - notify all nearby eligible Partnerss at once
-  const group1 = typedPartnerss;
+  // 5. Create groups from workers array - notify all nearby eligible workers at once
+  const group1 = typedWorkers;
 
   // 6. Insert into assignment_queue
   const expiresAt = new Date(Date.now() + 120000).toISOString(); // 2m (120s)
-
+  
   const { data: queue, error: queueErr } = await supabaseAdmin
     .from('assignment_queue')
     .upsert({
       booking_id: bookingId,
       current_group: 1,
-      group_Partnerss: group1,
-      all_notified_Partnerss: group1.map(w => w.Partners_id),
+      group_workers: group1,
+      all_notified_workers: group1.map(w => w.worker_id),
       status: 'BROADCASTING',
       attempts: 1,
       group_expires_at: expiresAt,
@@ -175,7 +175,7 @@ export async function startAssignment(bookingId: string): Promise<string> {
     metadata: {
       booking_id: bookingId,
       queue_id: queue.id,
-      Partnerss_found_count: typedPartnerss.length,
+      workers_found_count: typedWorkers.length,
       group1_count: group1.length
     }
   });
@@ -184,20 +184,20 @@ export async function startAssignment(bookingId: string): Promise<string> {
 }
 
 /**
- * Sends notifications to a group of Partnerss.
+ * Sends notifications to a group of workers.
  */
 export async function broadcastToGroup(
   bookingId: string,
-  Partnerss: AssignmentQueuePartners[]
+  workers: AssignmentQueueWorker[]
 ): Promise<void> {
-  if (Partnerss.length === 0) return;
+  if (workers.length === 0) return;
 
-  console.log(`[Assignment Engine] Broadcasting booking ${bookingId} to ${Partnerss.length} Partnerss`);
+  console.log(`[Assignment Engine] Broadcasting booking ${bookingId} to ${workers.length} workers`);
 
-  const PartnersIds = Partnerss.map(w => w.Partners_id);
+  const workerIds = workers.map(w => w.worker_id);
 
   const success = await dispatchBulkNotifications({
-    userIds: PartnersIds,
+    userIds: workerIds,
     type: 'BOOKING_REQUEST',
     title: 'New job request',
     body: 'A new job is available near you.',
@@ -215,8 +215,8 @@ export async function broadcastToGroup(
     target_id: bookingId,
     metadata: {
       booking_id: bookingId,
-      Partners_count: Partnerss.length,
-      Partners_ids: Partnerss.map(w => w.Partners_id)
+      worker_count: workers.length,
+      worker_ids: workers.map(w => w.worker_id)
     }
   });
 }
@@ -299,9 +299,9 @@ export async function advanceAssignment(queueId: string): Promise<string> {
     const categoryId = (booking as any).service_items?.category_id || null;
     const skillTag = (booking as any).service_items?.skill_tag || null;
 
-    // Query nearby eligible Partnerss again
-    const { data: Partnerss } = await supabaseAdmin.rpc(
-      'find_nearby_eligible_Partnerss',
+    // Query nearby eligible workers again
+    const { data: workers } = await supabaseAdmin.rpc(
+      'find_nearby_eligible_workers',
       {
         p_lat: booking.lat,
         p_lng: booking.lng,
@@ -313,34 +313,34 @@ export async function advanceAssignment(queueId: string): Promise<string> {
       }
     );
 
-    const typedPartnerss = (Partnerss || []) as AssignmentQueuePartners[];
-    const notifiedSet = new Set<string>(queue.all_notified_Partnerss || []);
+    const typedWorkers = (workers || []) as AssignmentQueueWorker[];
+    const notifiedSet = new Set<string>(queue.all_notified_workers || []);
 
-    // Loop through groups until we find Partnerss to notify
+    // Loop through groups until we find workers to notify
     let checkGroup = nextGroup;
-    let checkGroupPartnerss: AssignmentQueuePartners[] = [];
+    let checkGroupWorkers: AssignmentQueueWorker[] = [];
 
     while (checkGroup <= 3) {
-      // Notify all currently eligible Partnerss who haven't been notified yet
-      let rawGroupPartnerss = typedPartnerss;
-
-      checkGroupPartnerss = rawGroupPartnerss.filter(w => !notifiedSet.has(w.Partners_id));
-      if (checkGroupPartnerss.length > 0) {
+      // Notify all currently eligible workers who haven't been notified yet
+      let rawGroupWorkers = typedWorkers;
+      
+      checkGroupWorkers = rawGroupWorkers.filter(w => !notifiedSet.has(w.worker_id));
+      if (checkGroupWorkers.length > 0) {
         break;
       }
       checkGroup++;
     }
 
-    if (checkGroup <= 3 && checkGroupPartnerss.length > 0) {
-      const newAllNotified = [...(queue.all_notified_Partnerss || []), ...checkGroupPartnerss.map(w => w.Partners_id)];
+    if (checkGroup <= 3 && checkGroupWorkers.length > 0) {
+      const newAllNotified = [...(queue.all_notified_workers || []), ...checkGroupWorkers.map(w => w.worker_id)];
       const expiresAt = new Date(Date.now() + 120000).toISOString(); // 2m (120s)
 
       await supabaseAdmin
         .from('assignment_queue')
         .update({
           current_group: checkGroup,
-          group_Partnerss: checkGroupPartnerss,
-          all_notified_Partnerss: newAllNotified,
+          group_workers: checkGroupWorkers,
+          all_notified_workers: newAllNotified,
           status: 'BROADCASTING',
           attempts: queue.attempts + 1,
           group_expires_at: expiresAt,
@@ -348,12 +348,12 @@ export async function advanceAssignment(queueId: string): Promise<string> {
         })
         .eq('id', queueId);
 
-      await broadcastToGroup(queue.booking_id, checkGroupPartnerss);
+      await broadcastToGroup(queue.booking_id, checkGroupWorkers);
       return 'ADVANCED';
     }
   }
 
-  // 5. If current_group was 3, or if no Partnerss found in subsequent groups
+  // 5. If current_group was 3, or if no workers found in subsequent groups
   console.log(`[Assignment Engine] All groups exhausted for booking ${queue.booking_id}. Reverting to manual assignment.`);
 
   await supabaseAdmin
@@ -401,26 +401,26 @@ export async function advanceAssignment(queueId: string): Promise<string> {
 }
 
 /**
- * Assigns booking to a Partners and marks the queue entry as completed.
+ * Assigns booking to a worker and marks the queue entry as completed.
  */
 export async function acceptBooking(
   bookingId: string,
-  PartnersId: string,
+  workerId: string,
   queueId: string
 ): Promise<boolean> {
-  console.log(`[Assignment Engine] Partners ${PartnersId} accepting booking ${bookingId}`);
+  console.log(`[Assignment Engine] Worker ${workerId} accepting booking ${bookingId}`);
 
   // 1. Call auto_accept_booking RPC (FOR UPDATE row lock)
   const { data: accepted, error: acceptErr } = await supabaseAdmin.rpc(
     'auto_accept_booking',
     {
       p_booking_id: bookingId,
-      p_Partners_id: PartnersId
+      p_worker_id: workerId
     }
   );
 
   if (acceptErr || !accepted) {
-    console.log(`[Assignment Engine] Accept failed for booking ${bookingId} by Partners ${PartnersId}:`, acceptErr?.message);
+    console.log(`[Assignment Engine] Accept failed for booking ${bookingId} by worker ${workerId}:`, acceptErr?.message);
     return false;
   }
 
@@ -434,25 +434,25 @@ export async function acceptBooking(
     })
     .eq('id', queueId);
 
-  // 3. Mark job as taken for other notified Partnerss to hide it
+  // 3. Mark job as taken for other notified workers to hide it
   const { data: queue } = await supabaseAdmin
     .from('assignment_queue')
-    .select('all_notified_Partnerss')
+    .select('all_notified_workers')
     .eq('id', queueId)
     .single();
 
-  if (queue && queue.all_notified_Partnerss) {
-    const otherPartnerss = queue.all_notified_Partnerss.filter((id: string) => id !== PartnersId);
-    if (otherPartnerss.length > 0) {
-      const rejections = otherPartnerss.map((wId: string) => ({
+  if (queue && queue.all_notified_workers) {
+    const otherWorkers = queue.all_notified_workers.filter((id: string) => id !== workerId);
+    if (otherWorkers.length > 0) {
+      const rejections = otherWorkers.map((wId: string) => ({
         booking_id: bookingId,
-        Partners_id: wId,
+        worker_id: wId,
         reason: 'JOB_TAKEN'
       }));
-
+      
       await supabaseAdmin
-        .from('Partners_job_rejections')
-        .upsert(rejections, { onConflict: 'booking_id,Partners_id' });
+        .from('worker_job_rejections')
+        .upsert(rejections, { onConflict: 'booking_id,worker_id' });
     }
   }
 
@@ -462,78 +462,78 @@ export async function acceptBooking(
     action: AuditAction.ASSIGNMENT_ACCEPTED,
     target_type: 'booking',
     target_id: bookingId,
-    metadata: { booking_id: bookingId, Partners_id: PartnersId }
+    metadata: { booking_id: bookingId, worker_id: workerId }
   });
 
   return true;
 }
 
 /**
- * Records a Partners's job rejection. If all Partnerss in the current broadcast
+ * Records a worker's job rejection. If all workers in the current broadcast
  * group reject the job, advances the queue immediately.
  */
 export async function rejectBooking(
   bookingId: string,
-  PartnersId: string,
+  workerId: string,
   reason?: string
 ): Promise<void> {
-  console.log(`[Assignment Engine] Partners ${PartnersId} rejecting booking ${bookingId}`);
+  console.log(`[Assignment Engine] Worker ${workerId} rejecting booking ${bookingId}`);
 
   // 1. Insert into rejections
   await supabaseAdmin
-    .from('Partners_job_rejections')
+    .from('worker_job_rejections')
     .upsert({
       booking_id: bookingId,
-      Partners_id: PartnersId,
+      worker_id: workerId,
       reason: reason || null
-    }, { onConflict: 'booking_id,Partners_id' });
+    }, { onConflict: 'booking_id,worker_id' });
 
-  // 1.5 Check if Partners has rejected more than 5 requests (excluding JOB_TAKEN auto-rejections)
+  // 1.5 Check if worker has rejected more than 5 requests (excluding JOB_TAKEN auto-rejections)
   const { count: explicitRejectionsCount } = await supabaseAdmin
-    .from('Partners_job_rejections')
+    .from('worker_job_rejections')
     .select('*', { count: 'exact', head: true })
-    .eq('Partners_id', PartnersId)
+    .eq('worker_id', workerId)
     .neq('reason', 'JOB_TAKEN');
 
   if (explicitRejectionsCount !== null && explicitRejectionsCount > 5) {
-    // Check if Partners is currently actively on job
-    const { data: Partners } = await supabaseAdmin
-      .from('Partnerss')
+    // Check if worker is currently actively on job
+    const { data: worker } = await supabaseAdmin
+      .from('workers')
       .select('status')
-      .eq('id', PartnersId)
+      .eq('id', workerId)
       .single();
 
-    if (Partners && Partners.status !== 'ON_JOB') {
-      console.log(`[Assignment Engine] Partners ${PartnersId} has explicitly rejected ${explicitRejectionsCount} orders. Automatically suspending account.`);
-
+    if (worker && worker.status !== 'ON_JOB') {
+      console.log(`[Assignment Engine] Worker ${workerId} has explicitly rejected ${explicitRejectionsCount} orders. Automatically suspending account.`);
+      
       // Suspend in users table
       await supabaseAdmin
         .from('users')
         .update({ is_suspended: true, updated_at: new Date().toISOString() })
-        .eq('id', PartnersId);
+        .eq('id', workerId);
 
-      // Suspend in Partnerss table
+      // Suspend in workers table
       await supabaseAdmin
-        .from('Partnerss')
+        .from('workers')
         .update({ status: 'SUSPENDED', updated_at: new Date().toISOString() })
-        .eq('id', PartnersId);
+        .eq('id', workerId);
 
-      // Notify Partners
+      // Notify worker
       await dispatchNotification({
-        userId: PartnersId,
+        userId: workerId,
         type: 'LOW_WALLET_BALANCE',
         title: 'Account Suspended',
         body: 'Your account is suspended due to excessive booking rejections. Contact Super Admin to release.'
-      }).catch(err => console.error('Failed to notify Partners of suspension:', err));
+      }).catch(err => console.error('Failed to notify worker of suspension:', err));
 
       // Audit Log
       await logAuditAction({
         admin_id: await getSystemAdminId(),
-        action: AuditAction.Partners_SUSPENDED,
-        target_type: 'Partners',
-        target_id: PartnersId,
+        action: AuditAction.WORKER_SUSPENDED,
+        target_type: 'worker',
+        target_id: workerId,
         metadata: {
-          Partners_id: PartnersId,
+          worker_id: workerId,
           reason: 'AUTO_SUSPEND_EXCESSIVE_REJECTIONS',
           rejection_count: explicitRejectionsCount
         }
@@ -550,19 +550,19 @@ export async function rejectBooking(
     .single();
 
   if (queue) {
-    // 3. Fetch count of rejections by current group Partnerss
-    const groupPartnersIds = (queue.group_Partnerss || []).map((w: any) => w.Partners_id);
-
-    if (groupPartnersIds.length > 0) {
+    // 3. Fetch count of rejections by current group workers
+    const groupWorkerIds = (queue.group_workers || []).map((w: any) => w.worker_id);
+    
+    if (groupWorkerIds.length > 0) {
       const { count } = await supabaseAdmin
-        .from('Partners_job_rejections')
+        .from('worker_job_rejections')
         .select('*', { count: 'exact', head: true })
         .eq('booking_id', bookingId)
-        .in('Partners_id', groupPartnersIds);
+        .in('worker_id', groupWorkerIds);
 
       // If everyone in this group rejected, advance immediately
-      if (count === groupPartnersIds.length) {
-        console.log(`[Assignment Engine] All Partnerss in current group rejected booking ${bookingId}. Advancing queue immediately.`);
+      if (count === groupWorkerIds.length) {
+        console.log(`[Assignment Engine] All workers in current group rejected booking ${bookingId}. Advancing queue immediately.`);
         advanceAssignment(queue.id).catch(err => {
           console.error('[Assignment Engine] Immediate advance failed:', err);
         });
@@ -576,6 +576,6 @@ export async function rejectBooking(
     action: AuditAction.ASSIGNMENT_REJECTED,
     target_type: 'booking',
     target_id: bookingId,
-    metadata: { booking_id: bookingId, Partners_id: PartnersId, reason }
+    metadata: { booking_id: bookingId, worker_id: workerId, reason }
   });
 }

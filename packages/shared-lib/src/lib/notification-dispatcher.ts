@@ -112,9 +112,9 @@ export async function dispatchBulkNotifications(payload: DispatchBulkNotificatio
  * A notification is considered stale if it is a job offer/request but:
  * 1. The booking doesn't exist.
  * 2. The booking status is not PENDING_ASSIGNMENT or MANUAL_ASSIGNMENT_REQUIRED.
- * 3. The Partners has already rejected the booking.
+ * 3. The worker has already rejected the booking.
  */
-export async function filterRealNotifications(notifications: any[], PartnersId: string): Promise<any[]> {
+export async function filterRealNotifications(notifications: any[], workerId: string): Promise<any[]> {
   if (!notifications || notifications.length === 0) return [];
 
   // Extract booking IDs from notifications data
@@ -132,11 +132,11 @@ export async function filterRealNotifications(notifications: any[], PartnersId: 
 
   const bookingStatusMap = new Map(bookings?.map(b => [b.id, b.status]) || []);
 
-  // Fetch any rejections by this Partners for these bookings
+  // Fetch any rejections by this worker for these bookings
   const { data: rejections } = await supabaseAdmin
-    .from('Partners_job_rejections')
+    .from('worker_job_rejections')
     .select('booking_id')
-    .eq('Partners_id', PartnersId)
+    .eq('worker_id', workerId)
     .in('booking_id', bookingIds);
 
   const rejectedBookingIds = new Set(rejections?.map(r => r.booking_id) || []);
@@ -145,7 +145,7 @@ export async function filterRealNotifications(notifications: any[], PartnersId: 
     const bookingId = n.data?.booking_id;
     if (!bookingId) return true; // Keep system/non-booking notifications
 
-    // If the Partners has explicitly rejected this booking, hide the initial broadcasting request
+    // If the worker has explicitly rejected this booking, hide the initial broadcasting request
     if (n.type === 'BOOKING_REQUEST' && rejectedBookingIds.has(bookingId)) {
       return false;
     }

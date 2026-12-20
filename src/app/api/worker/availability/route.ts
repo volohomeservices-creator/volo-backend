@@ -6,13 +6,13 @@ import { supabaseAdmin } from '@/lib/supabase-server';
 
 export async function GET(request: Request) {
   try {
-    const session = await requireRole(request, 'Partners');
-    const PartnersId = session.user_id;
+    const session = await requireRole(request, 'worker');
+    const workerId = session.user_id;
 
     let { data: availability, error } = await supabaseAdmin
-      .from('Partners_availability')
+      .from('worker_availability')
       .select('*')
-      .eq('Partners_id', PartnersId)
+      .eq('worker_id', workerId)
       .maybeSingle();
 
     if (error) throw error;
@@ -20,8 +20,8 @@ export async function GET(request: Request) {
     // Auto-provision if missing
     if (!availability) {
       const { data: newAvail } = await supabaseAdmin
-        .from('Partners_availability')
-        .insert({ Partners_id: PartnersId })
+        .from('worker_availability')
+        .insert({ worker_id: workerId })
         .select()
         .single();
       availability = newAvail || {};
@@ -35,7 +35,7 @@ export async function GET(request: Request) {
       unavailable_dates: availability.unavailable_dates || []
     });
   } catch (error: any) {
-    console.error('Error fetching Partners availability:', error.message || error);
+    console.error('Error fetching worker availability:', error.message || error);
     return NextResponse.json(
       { error: error.message || 'Internal server error' },
       { status: error.status || 500 }
@@ -45,8 +45,8 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const session = await requireRole(request, 'Partners');
-    const PartnersId = session.user_id;
+    const session = await requireRole(request, 'worker');
+    const workerId = session.user_id;
     const { data: body, errorResponse } = await validateBody(request, z.any());
     if (errorResponse) return errorResponse;
 
@@ -60,9 +60,9 @@ export async function PUT(request: Request) {
 
     // 1. Update availability settings
     const { error: updateAvailErr } = await supabaseAdmin
-      .from('Partners_availability')
+      .from('worker_availability')
       .upsert({
-        Partners_id: PartnersId,
+        worker_id: workerId,
         working_days: working_days || [],
         start_time: start_time || '09:00:00',
         end_time: end_time || '18:00:00',
@@ -73,31 +73,31 @@ export async function PUT(request: Request) {
 
     if (updateAvailErr) throw updateAvailErr;
 
-    // 2. If vacation_mode is enabled, update status in Partnerss table to VACATION immediately
+    // 2. If vacation_mode is enabled, update status in workers table to VACATION immediately
     if (vacation_mode) {
       await supabaseAdmin
-        .from('Partnerss')
+        .from('workers')
         .update({ status: 'VACATION' })
-        .eq('id', PartnersId);
+        .eq('id', workerId);
     } else {
       // Revert status to OFFLINE if it was VACATION and vacation mode is disabled
-      const { data: Partners } = await supabaseAdmin
-        .from('Partnerss')
+      const { data: worker } = await supabaseAdmin
+        .from('workers')
         .select('status')
-        .eq('id', PartnersId)
+        .eq('id', workerId)
         .single();
 
-      if (Partners?.status === 'VACATION') {
+      if (worker?.status === 'VACATION') {
         await supabaseAdmin
-          .from('Partnerss')
+          .from('workers')
           .update({ status: 'OFFLINE' })
-          .eq('id', PartnersId);
+          .eq('id', workerId);
       }
     }
 
     return NextResponse.json({ success: true });
   } catch (error: any) {
-    console.error('Error updating Partners availability:', error.message || error);
+    console.error('Error updating worker availability:', error.message || error);
     return NextResponse.json(
       { error: error.message || 'Internal server error' },
       { status: error.status || 500 }

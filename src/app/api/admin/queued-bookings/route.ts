@@ -10,7 +10,7 @@ export async function GET(request: Request) {
     if (!session) {
       return NextResponse.json(
         { error: 'Unauthorized' },
-        {
+        { 
           status: 401,
           headers: {
             'Cache-Control': 'no-store, max-age=0, must-revalidate'
@@ -37,7 +37,7 @@ export async function GET(request: Request) {
         ),
         assignment_queue(
           current_group,
-          group_Partnerss,
+          group_workers,
           attempts,
           started_at
         )
@@ -89,7 +89,7 @@ export async function GET(request: Request) {
     const status = error.status || 500;
     return NextResponse.json(
       { error: error.message || 'Internal server error' },
-      {
+      { 
         status,
         headers: {
           'Cache-Control': 'no-store, max-age=0, must-revalidate'

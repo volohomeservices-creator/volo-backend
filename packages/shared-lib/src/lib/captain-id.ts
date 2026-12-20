@@ -43,16 +43,16 @@ export async function generatePartnersUniqueId(
   const prefix = `VT${tradeCode}`;
 
   try {
-    const { data: existingPartnerss } = await supabaseAdmin
-      .from('Partnerss')
-      .select('Partners_id_code')
-      .like('Partners_id_code', `${prefix}%`);
+    const { data: existingWorkers } = await supabaseAdmin
+      .from('workers')
+      .select('worker_id_code')
+      .like('worker_id_code', `${prefix}%`);
 
     let maxNum = 1000;
-    if (existingPartnerss && existingPartnerss.length > 0) {
-      for (const w of existingPartnerss) {
-        if (w.Partners_id_code) {
-          const numPart = parseInt(w.Partners_id_code.replace(prefix, ''), 10);
+    if (existingWorkers && existingWorkers.length > 0) {
+      for (const w of existingWorkers) {
+        if (w.worker_id_code) {
+          const numPart = parseInt(w.worker_id_code.replace(prefix, ''), 10);
           if (!isNaN(numPart) && numPart > maxNum) {
             maxNum = numPart;
           }
@@ -66,9 +66,9 @@ export async function generatePartnersUniqueId(
     // Check collision safety
     while (attempts < 50) {
       const { data: conflict } = await supabaseAdmin
-        .from('Partnerss')
+        .from('workers')
         .select('id')
-        .eq('Partners_id_code', candidate)
+        .eq('worker_id_code', candidate)
         .maybeSingle();
 
       if (!conflict) {

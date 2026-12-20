@@ -84,44 +84,44 @@ export async function calculateCustomerCompletion(userId: string): Promise<Profi
   };
 }
 
-// ─── Authoritative Partners / Partners Profile Completion ────────
+// ─── Authoritative Worker / Partners Profile Completion ────────
 
-export async function calculatePartnersCompletion(userId: string): Promise<ProfileCompletionResult> {
-  const [userRes, PartnersRes, docsRes, profileRes, kycRes, availRes] = await Promise.all([
+export async function calculateWorkerCompletion(userId: string): Promise<ProfileCompletionResult> {
+  const [userRes, workerRes, docsRes, profileRes, kycRes, availRes] = await Promise.all([
     supabaseAdmin
       .from('users')
       .select('full_name, phone, email, avatar_url')
       .eq('id', userId)
       .single(),
     supabaseAdmin
-      .from('Partnerss')
+      .from('workers')
       .select('id, service_category_ids, kyc_status, bank_account_number, bank_ifsc, status, aadhar_front_url, aadhar_back_url, pan_url, selfie_url')
       .eq('id', userId)
       .single(),
     supabaseAdmin
-      .from('Partners_documents')
+      .from('worker_documents')
       .select('document_type, status')
-      .eq('Partners_id', userId),
+      .eq('worker_id', userId),
     supabaseAdmin
-      .from('Partners_profiles')
+      .from('worker_profiles')
       .select('skills, city, experience')
-      .eq('Partners_id', userId)
+      .eq('worker_id', userId)
       .maybeSingle(),
     supabaseAdmin
-      .from('Partners_kyc')
+      .from('worker_kyc')
       .select('overall_status, aadhaar_status, pan_status, selfie_status')
-      .eq('Partners_id', userId)
+      .eq('worker_id', userId)
       .maybeSingle(),
     supabaseAdmin
-      .from('Partners_availability')
-      .select('Partners_id, working_days')
-      .eq('Partners_id', userId)
+      .from('worker_availability')
+      .select('worker_id, working_days')
+      .eq('worker_id', userId)
       .maybeSingle(),
   ]);
 
   const user = userRes.data;
-  const Partners = PartnersRes.data;
-  const PartnersDocs = docsRes.data || [];
+  const worker = workerRes.data;
+  const workerDocs = docsRes.data || [];
   const profile = profileRes.data;
   const kyc = kycRes.data;
   const avail = availRes.data;
@@ -129,29 +129,29 @@ export async function calculatePartnersCompletion(userId: string): Promise<Profi
   const hasName = Boolean(user?.full_name && user.full_name.trim().length >= 2);
   const hasPhone = Boolean(user?.phone && user.phone.trim().length >= 10);
   const hasCategory = Boolean(
-    (Partners?.service_category_ids && Partners.service_category_ids.length > 0) ||
+    (worker?.service_category_ids && worker.service_category_ids.length > 0) ||
     (profile?.skills && profile.skills.length > 0)
   );
   const hasBankDetails = Boolean(
-    Partners?.bank_account_number &&
-    Partners.bank_account_number.trim().length >= 6 &&
-    Partners?.bank_ifsc &&
-    /^[A-Z]{4}0[A-Z0-9]{6}$/.test(Partners.bank_ifsc.trim().toUpperCase())
+    worker?.bank_account_number &&
+    worker.bank_account_number.trim().length >= 6 &&
+    worker?.bank_ifsc &&
+    /^[A-Z]{4}0[A-Z0-9]{6}$/.test(worker.bank_ifsc.trim().toUpperCase())
   );
   const hasAvailability = Boolean(
     avail && (!avail.working_days || avail.working_days.length > 0)
   );
 
-  // Accurate KYC check across Partnerss, Partners_documents, and Partners_kyc tables
+  // Accurate KYC check across workers, worker_documents, and worker_kyc tables
   const hasKycApprovedStatus =
-    Partners?.kyc_status === 'APPROVED' || kyc?.overall_status === 'APPROVED';
+    worker?.kyc_status === 'APPROVED' || kyc?.overall_status === 'APPROVED';
 
   const hasDocumentFiles =
-    PartnersDocs.length >= 3 ||
+    workerDocs.length >= 3 ||
     Boolean(
-      (Partners?.aadhar_front_url || PartnersDocs.some((d) => d.document_type === 'AADHAAR_FRONT')) &&
-      (Partners?.pan_url || PartnersDocs.some((d) => d.document_type === 'PAN_CARD')) &&
-      (Partners?.selfie_url || PartnersDocs.some((d) => d.document_type === 'SELFIE_VERIFICATION'))
+      (worker?.aadhar_front_url || workerDocs.some((d) => d.document_type === 'AADHAAR_FRONT')) &&
+      (worker?.pan_url || workerDocs.some((d) => d.document_type === 'PAN_CARD')) &&
+      (worker?.selfie_url || workerDocs.some((d) => d.document_type === 'SELFIE_VERIFICATION'))
     );
 
   const hasKycDocs = hasKycApprovedStatus || hasDocumentFiles;
@@ -216,7 +216,7 @@ export async function calculatePartnersCompletion(userId: string): Promise<Profi
 
   const firstIncomplete = items.find((i) => i.isMandatory && !i.completed);
 
-  const kycStatus = Partners?.kyc_status || 'PENDING';
+  const kycStatus = worker?.kyc_status || 'PENDING';
   const isApproved = kycStatus === 'APPROVED';
 
   return {
@@ -356,10 +356,10 @@ export const CUSTOMER_GUIDES: GuideDefinition[] = [
   },
 ];
 
-export const Partners_GUIDES: GuideDefinition[] = [
+export const WORKER_GUIDES: GuideDefinition[] = [
   {
-    id: 'Partners_welcome_tour',
-    role: 'Partners',
+    id: 'worker_welcome_tour',
+    role: 'worker',
     title: 'Partners Dashboard Tour',
     description: 'Master your professional workspace, duty controls, and job flow.',
     category: 'Getting Started',
@@ -403,8 +403,8 @@ export const Partners_GUIDES: GuideDefinition[] = [
     ],
   },
   {
-    id: 'Partners_job_lifecycle',
-    role: 'Partners',
+    id: 'worker_job_lifecycle',
+    role: 'worker',
     title: 'Job Lifecycle Guide',
     description: 'How to manage assignments from acceptance to final payment.',
     category: 'Job Operations',
@@ -440,8 +440,8 @@ export const Partners_GUIDES: GuideDefinition[] = [
     ],
   },
   {
-    id: 'Partners_earnings_guide',
-    role: 'Partners',
+    id: 'worker_earnings_guide',
+    role: 'worker',
     title: 'Earnings, Commission & Payouts',
     description: 'Understand how payments, commission wallet, and payouts work.',
     category: 'Finance',

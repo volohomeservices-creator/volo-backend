@@ -3,7 +3,7 @@ export type ManualAssignmentStatus = 'ASSIGNED' | 'ACCEPTED' | 'REJECTED' | 'EXP
 export interface ManualAssignmentHistory {
   id: string;
   booking_id: string;
-  Partners_id: string;
+  worker_id: string;
   assigned_by: string;
   status: ManualAssignmentStatus;
   notes: string | null;
@@ -13,7 +13,7 @@ export interface ManualAssignmentHistory {
 }
 
 export interface RankingCandidate {
-  PartnersId: string;
+  workerId: string;
   score: number;
   distance: number;
   rating: number;

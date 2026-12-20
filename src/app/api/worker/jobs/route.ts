@@ -6,26 +6,26 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    const session = await requireRole(request, 'Partners');
-    const PartnersId = session.user_id;
+    const session = await requireRole(request, 'worker');
+    const workerId = session.user_id;
 
     const { searchParams } = new URL(request.url);
     const tab = searchParams.get('tab') || 'new';
 
-    // 1. Fetch Partners location to calculate distance (prefer live location, fallback to profile coordinates)
-    const [PartnersRes, liveLocRes] = await Promise.all([
-      supabaseAdmin.from('Partnerss').select('current_lat, current_lng, status, service_category_ids').eq('id', PartnersId).single(),
-      supabaseAdmin.from('Partners_live_locations').select('latitude, longitude').eq('Partners_id', PartnersId).maybeSingle()
+    // 1. Fetch worker location to calculate distance (prefer live location, fallback to profile coordinates)
+    const [workerRes, liveLocRes] = await Promise.all([
+      supabaseAdmin.from('workers').select('current_lat, current_lng, status, service_category_ids').eq('id', workerId).single(),
+      supabaseAdmin.from('worker_live_locations').select('latitude, longitude').eq('worker_id', workerId).maybeSingle()
     ]);
 
-    if (PartnersRes.error || !PartnersRes.data) {
-      return NextResponse.json({ error: 'Partners not found' }, { status: 404 });
+    if (workerRes.error || !workerRes.data) {
+      return NextResponse.json({ error: 'Worker not found' }, { status: 404 });
     }
 
     const liveLoc = liveLocRes.data;
-    const current_lat = liveLoc ? Number(liveLoc.latitude) : PartnersRes.data.current_lat;
-    const current_lng = liveLoc ? Number(liveLoc.longitude) : PartnersRes.data.current_lng;
-    const PartnersCategories = (PartnersRes.data.service_category_ids || []) as string[];
+    const current_lat = liveLoc ? Number(liveLoc.latitude) : workerRes.data.current_lat;
+    const current_lng = liveLoc ? Number(liveLoc.longitude) : workerRes.data.current_lng;
+    const workerCategories = (workerRes.data.service_category_ids || []) as string[];
 
     if (tab === 'new') {
       // Haversine function in Javascript
@@ -33,28 +33,28 @@ export async function GET(request: Request) {
         const R = 6371; // km
         const dLat = (lat2 - lat1) * Math.PI / 180;
         const dLon = (lon2 - lon1) * Math.PI / 180;
-        const a =
-          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-          Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-          Math.sin(dLon / 2) * Math.sin(dLon / 2);
-        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        const a = 
+          Math.sin(dLat/2) * Math.sin(dLat/2) +
+          Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
+          Math.sin(dLon/2) * Math.sin(dLon/2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
         return R * c;
       };
 
-      // A. Fetch all rejections for this Partners to exclude
+      // A. Fetch all rejections for this worker to exclude
       const { data: rejections } = await supabaseAdmin
-        .from('Partners_job_rejections')
+        .from('worker_job_rejections')
         .select('booking_id')
-        .eq('Partners_id', PartnersId);
-
+        .eq('worker_id', workerId);
+      
       const rejectedBookingIds = new Set((rejections || []).map(r => r.booking_id));
 
-      // B. Fetch manually assigned bookings for this Partners
+      // B. Fetch manually assigned bookings for this worker
       const { data: manuallyAssignedBookings, error: manualErr } = await supabaseAdmin
         .from('bookings')
         .select('*, service_items(name, category_id), customer:users!bookings_customer_id_fkey(full_name)')
-        .eq('status', 'Partners_ASSIGNED')
-        .eq('Partners_id', PartnersId);
+        .eq('status', 'WORKER_ASSIGNED')
+        .eq('worker_id', workerId);
 
       if (manualErr) throw manualErr;
 
@@ -68,7 +68,7 @@ export async function GET(request: Request) {
           *,
           service_items(name, category_id),
           customer:users!bookings_customer_id_fkey(full_name),
-          assignment_queue!inner(status, group_Partnerss, group_expires_at)
+          assignment_queue!inner(status, group_workers, group_expires_at)
         `)
         .eq('status', 'PENDING_ASSIGNMENT')
         .eq('assignment_queue.status', 'BROADCASTING')
@@ -111,38 +111,38 @@ export async function GET(request: Request) {
                 userIds: adminUserIds,
                 type: 'MANUAL_ASSIGNMENT_CREATED',
                 title: 'Manual Assignment Alert',
-                body: `Partner auto-assignment expired for booking #${bId.substring(0, 8).toUpperCase()}. Manual assignment required.`,
+                body: `Captain auto-assignment expired for booking #${bId.substring(0, 8).toUpperCase()}. Manual assignment required.`,
                 data: { booking_id: bId }
-              }).catch(() => { });
+              }).catch(() => {});
             }
           }
         })
         .catch(err => {
-          console.error('[Partners Jobs] Error transitioning stale queues to manual assignment:', err);
+          console.error('[Worker Jobs] Error transitioning stale queues to manual assignment:', err);
         });
 
       // D. Filter broadcasting bookings in memory:
       // - Must not be expired (2-minute window)
-      // - Partners must be in the current group of the queue
-      // - Partners must not have rejected this booking
-      // - Booking category must match Partners's assigned categories
+      // - Worker must be in the current group of the queue
+      // - Worker must not have rejected this booking
+      // - Booking category must match worker's assigned categories
       const eligibleBroadcastBookings = (broadcastingBookings || []).filter((b: any) => {
         if (rejectedBookingIds.has(b.id)) return false;
 
-        const expiresAtMs = b.assignment_queue?.group_expires_at
-          ? new Date(b.assignment_queue.group_expires_at).getTime()
+        const expiresAtMs = b.assignment_queue?.group_expires_at 
+          ? new Date(b.assignment_queue.group_expires_at).getTime() 
           : new Date(b.created_at).getTime() + 120000;
 
         if (expiresAtMs <= nowMs) return false;
 
-        if (PartnersCategories.length > 0 && b.service_items?.category_id) {
-          if (!PartnersCategories.includes(b.service_items.category_id)) {
+        if (workerCategories.length > 0 && b.service_items?.category_id) {
+          if (!workerCategories.includes(b.service_items.category_id)) {
             return false;
           }
         }
 
-        const groupPartnerss = b.assignment_queue?.group_Partnerss || [];
-        const isInGroup = groupPartnerss.some((gw: any) => gw.Partners_id === PartnersId);
+        const groupWorkers = b.assignment_queue?.group_workers || [];
+        const isInGroup = groupWorkers.some((gw: any) => gw.worker_id === workerId);
         return isInGroup;
       });
 
@@ -151,8 +151,8 @@ export async function GET(request: Request) {
         const assignedTime = new Date(b.updated_at || b.created_at).getTime();
         if (nowMs - assignedTime > 120000) return false;
 
-        if (PartnersCategories.length > 0 && b.service_items?.category_id) {
-          return PartnersCategories.includes(b.service_items.category_id);
+        if (workerCategories.length > 0 && b.service_items?.category_id) {
+          return workerCategories.includes(b.service_items.category_id);
         }
         return true;
       });
@@ -184,18 +184,18 @@ export async function GET(request: Request) {
           expiresAt: b.assignment_queue?.group_expires_at || new Date(new Date(b.updated_at || b.created_at).getTime() + 120000).toISOString()
         };
       })
-        .sort((a, b) => a.distance_km - b.distance_km);
+      .sort((a, b) => a.distance_km - b.distance_km);
 
       return NextResponse.json({ jobs });
 
     } else if (tab === 'upcoming') {
-      // Confirmed bookings assigned to/accepted by Partners scheduled for the future
+      // Confirmed bookings assigned to/accepted by worker scheduled for the future
       const now = new Date().toISOString();
       const { data: bookings, error: bookingsErr } = await supabaseAdmin
         .from('bookings')
         .select('*, service_items(name), customer:users!bookings_customer_id_fkey(full_name)')
-        .eq('Partners_id', PartnersId)
-        .eq('status', 'Partners_ACCEPTED')
+        .eq('worker_id', workerId)
+        .eq('status', 'WORKER_ACCEPTED')
         .not('scheduled_at', 'is', null)
         .gt('scheduled_at', now)
         .order('scheduled_at', { ascending: true });
@@ -222,15 +222,15 @@ export async function GET(request: Request) {
       const { data: bookings, error: bookingsErr } = await supabaseAdmin
         .from('bookings')
         .select('*, service_items(name), customer:users!bookings_customer_id_fkey(full_name)')
-        .eq('Partners_id', PartnersId)
-        .in('status', ['Partners_ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS']);
+        .eq('worker_id', workerId)
+        .in('status', ['WORKER_ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS']);
 
       if (bookingsErr) throw bookingsErr;
 
       const now = new Date();
       // Filter out future scheduled bookings from active jobs
       const activeBookings = (bookings || []).filter((b: any) => {
-        if (b.status === 'Partners_ACCEPTED' && b.scheduled_at && new Date(b.scheduled_at) > now) {
+        if (b.status === 'WORKER_ACCEPTED' && b.scheduled_at && new Date(b.scheduled_at) > now) {
           return false; // This is upcoming, not active
         }
         return true;
@@ -255,7 +255,7 @@ export async function GET(request: Request) {
       const { data: bookings, error: bookingsErr } = await supabaseAdmin
         .from('bookings')
         .select('*, service_items(name), customer:users!bookings_customer_id_fkey(full_name)')
-        .eq('Partners_id', PartnersId)
+        .eq('worker_id', workerId)
         .eq('status', 'COMPLETED')
         .order('completed_at', { ascending: false })
         .limit(20);
@@ -281,7 +281,7 @@ export async function GET(request: Request) {
       const { data: bookings, error: bookingsErr } = await supabaseAdmin
         .from('bookings')
         .select('*, service_items(name), customer:users!bookings_customer_id_fkey(full_name)')
-        .eq('Partners_id', PartnersId)
+        .eq('worker_id', workerId)
         .eq('status', 'CANCELLED')
         .order('created_at', { ascending: false })
         .limit(20);
@@ -308,7 +308,7 @@ export async function GET(request: Request) {
       const { data: bookings, error: bookingsErr } = await supabaseAdmin
         .from('bookings')
         .select('*, service_items(name), customer:users!bookings_customer_id_fkey(full_name)')
-        .eq('Partners_id', PartnersId)
+        .eq('worker_id', workerId)
         .order('created_at', { ascending: false })
         .limit(30);
 
@@ -330,7 +330,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ jobs });
     }
   } catch (error: any) {
-    console.error('Error fetching Partners jobs:', error.message || error);
+    console.error('Error fetching worker jobs:', error.message || error);
     return NextResponse.json(
       { error: error.message || 'Internal server error' },
       { status: error.status || 500 }

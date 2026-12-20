@@ -8,24 +8,24 @@ export async function GET(
   try {
     const { id } = await params;
 
-    // Search by either Partners_id_code or UUID
-    const { data: Partners, error: PartnersErr } = await supabaseAdmin
-      .from('Partnerss')
-      .select('*, users(*), Partners_profiles(*)')
-      .or(`Partners_id_code.eq.${id},id.eq.${id}`)
+    // Search by either worker_id_code or UUID
+    const { data: worker, error: workerErr } = await supabaseAdmin
+      .from('workers')
+      .select('*, users(*), worker_profiles(*)')
+      .or(`worker_id_code.eq.${id},id.eq.${id}`)
       .single();
 
-    if (PartnersErr || !Partners) {
-      return NextResponse.json({ error: 'Partners not found' }, { status: 404 });
+    if (workerErr || !worker) {
+      return NextResponse.json({ error: 'Worker not found' }, { status: 404 });
     }
 
     // Resolve service category names
     let categoryNames: string[] = [];
-    if (Partners.service_category_ids && Partners.service_category_ids.length > 0) {
+    if (worker.service_category_ids && worker.service_category_ids.length > 0) {
       const { data: categories } = await supabaseAdmin
         .from('service_categories')
         .select('name')
-        .in('id', Partners.service_category_ids);
+        .in('id', worker.service_category_ids);
       if (categories) {
         categoryNames = categories.map((c: any) => c.name);
       }
@@ -34,13 +34,13 @@ export async function GET(
     // Generate a secure signed URL for the profile photo
     const { data: signData } = await supabaseAdmin.storage
       .from('profile-images')
-      .createSignedUrl(`Partners_${Partners.id}/profile.webp`, 3600); // 1 hr expiry
+      .createSignedUrl(`worker_${worker.id}/profile.webp`, 3600); // 1 hr expiry
 
     let photoUrl = signData?.signedUrl || null;
     if (!photoUrl) {
       const { data: selfieData } = await supabaseAdmin.storage
         .from('kyc-docs')
-        .createSignedUrl(`Partners_${Partners.id}/selfie.webp`, 3600);
+        .createSignedUrl(`worker_${worker.id}/selfie.webp`, 3600);
       photoUrl = selfieData?.signedUrl || null;
     }
 
@@ -54,22 +54,22 @@ export async function GET(
 
     return NextResponse.json({
       success: true,
-      Partners: {
-        id: Partners.id,
-        full_name: Partners.users?.full_name || 'Service Professional',
-        phone: maskPhone(Partners.users?.phone),
-        rating: Partners.rating || 5.0,
-        total_jobs: Partners.total_jobs || 0,
-        Partners_id_code: Partners.Partners_id_code || Partners.id.slice(0, 8),
-        skills: Partners.Partners_profiles?.skills || [],
+      worker: {
+        id: worker.id,
+        full_name: worker.users?.full_name || 'Service Professional',
+        phone: maskPhone(worker.users?.phone),
+        rating: worker.rating || 5.0,
+        total_jobs: worker.total_jobs || 0,
+        worker_id_code: worker.worker_id_code || worker.id.slice(0, 8),
+        skills: worker.worker_profiles?.skills || [],
         service_categories: categoryNames,
         photoUrl: photoUrl,
-        created_at: Partners.created_at,
-        kyc_status: Partners.kyc_status
+        created_at: worker.created_at,
+        kyc_status: worker.kyc_status
       }
     });
   } catch (error: any) {
-    console.error('Error fetching public Partners verification data:', error);
+    console.error('Error fetching public worker verification data:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

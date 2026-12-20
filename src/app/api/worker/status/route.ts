@@ -6,43 +6,43 @@ import { supabaseAdmin } from '@/lib/supabase-server';
 
 export async function PATCH(request: Request) {
   try {
-    const session = await requireRole(request, 'Partners');
-    const PartnersId = session.user_id;
+    const session = await requireRole(request, 'worker');
+    const workerId = session.user_id;
 
-    // 1. Fetch Partners KYC status
-    const { data: Partners, error: PartnersErr } = await supabaseAdmin
-      .from('Partnerss')
+    // 1. Fetch worker KYC status
+    const { data: worker, error: workerErr } = await supabaseAdmin
+      .from('workers')
       .select('kyc_status, status')
-      .eq('id', PartnersId)
+      .eq('id', workerId)
       .single();
 
-    if (PartnersErr || !Partners) {
-      return NextResponse.json({ error: 'Partners profile not found.' }, { status: 404 });
+    if (workerErr || !worker) {
+      return NextResponse.json({ error: 'Worker profile not found.' }, { status: 404 });
     }
 
     const { data: body, errorResponse } = await validateBody(request, z.any());
     if (errorResponse) return errorResponse;
     const { status, latitude, longitude } = body;
-
+    
     if (status !== 'ONLINE' && status !== 'OFFLINE' && status !== 'VACATION') {
       return NextResponse.json({ error: 'Invalid status.' }, { status: 400 });
     }
 
     // 2. Enforce restriction: must be KYC APPROVED to go ONLINE
-    if (status === 'ONLINE' && Partners.kyc_status !== 'APPROVED') {
-      // Check if Partners_kyc is approved (e.g. newly approved by admin) and auto-heal Partnerss.kyc_status
+    if (status === 'ONLINE' && worker.kyc_status !== 'APPROVED') {
+      // Check if worker_kyc is approved (e.g. newly approved by admin) and auto-heal workers.kyc_status
       const { data: kycRow } = await supabaseAdmin
-        .from('Partners_kyc')
+        .from('worker_kyc')
         .select('overall_status')
-        .eq('Partners_id', PartnersId)
+        .eq('worker_id', workerId)
         .maybeSingle();
 
       if (kycRow?.overall_status === 'APPROVED') {
         await supabaseAdmin
-          .from('Partnerss')
+          .from('workers')
           .update({ kyc_status: 'APPROVED' })
-          .eq('id', PartnersId);
-        Partners.kyc_status = 'APPROVED';
+          .eq('id', workerId);
+        worker.kyc_status = 'APPROVED';
       } else {
         return NextResponse.json(
           { error: 'KYC approval is required before going online.' },
@@ -55,24 +55,24 @@ export async function PATCH(request: Request) {
     let lng = (longitude !== undefined && longitude !== null) ? Number(longitude) : null;
 
     if (status === 'ONLINE' && (lat === null || lng === null)) {
-      // Check if Partners already has non-null coordinates
-      const { data: currentPartners } = await supabaseAdmin
-        .from('Partnerss')
+      // Check if worker already has non-null coordinates
+      const { data: currentWorker } = await supabaseAdmin
+        .from('workers')
         .select('current_lat, current_lng')
-        .eq('id', PartnersId)
+        .eq('id', workerId)
         .single();
-
-      if (currentPartners && currentPartners.current_lat !== null && currentPartners.current_lng !== null) {
-        lat = currentPartners.current_lat;
-        lng = currentPartners.current_lng;
+      
+      if (currentWorker && currentWorker.current_lat !== null && currentWorker.current_lng !== null) {
+        lat = currentWorker.current_lat;
+        lng = currentWorker.current_lng;
       } else {
         // Fetch profile details to geocode
         const { data: profile } = await supabaseAdmin
-          .from('Partners_profiles')
+          .from('worker_profiles')
           .select('address, city, state')
-          .eq('Partners_id', PartnersId)
+          .eq('worker_id', workerId)
           .maybeSingle();
-
+        
         if (profile) {
           const fullAddress = `${profile.address || ''}, ${profile.city}, ${profile.state}`;
           const geocodeResult = await geocodeAddress(fullAddress, profile.city, profile.state);
@@ -84,7 +84,7 @@ export async function PATCH(request: Request) {
       }
     }
 
-    // 3. Update status and coordinates in Partnerss table
+    // 3. Update status and coordinates in workers table
     const updatePayload: any = {
       status,
       location_updated_at: new Date().toISOString()
@@ -96,23 +96,23 @@ export async function PATCH(request: Request) {
     }
 
     const { error: updateErr } = await supabaseAdmin
-      .from('Partnerss')
+      .from('workers')
       .update(updatePayload)
-      .eq('id', PartnersId);
+      .eq('id', workerId);
 
     if (updateErr) throw updateErr;
 
     // 4. Update vacation mode if toggled via status
     if (status === 'VACATION') {
       await supabaseAdmin
-        .from('Partners_availability')
+        .from('worker_availability')
         .update({ vacation_mode: true })
-        .eq('Partners_id', PartnersId);
+        .eq('worker_id', workerId);
     } else {
       await supabaseAdmin
-        .from('Partners_availability')
+        .from('worker_availability')
         .update({ vacation_mode: false })
-        .eq('Partners_id', PartnersId);
+        .eq('worker_id', workerId);
     }
 
     return NextResponse.json({
@@ -122,7 +122,7 @@ export async function PATCH(request: Request) {
       longitude: lng
     });
   } catch (error: any) {
-    console.error('Error updating Partners status:', error.message || error);
+    console.error('Error updating worker status:', error.message || error);
     return NextResponse.json(
       { error: error.message || 'Internal server error' },
       { status: error.status || 500 }

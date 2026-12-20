@@ -105,20 +105,20 @@ export class CashfreePayoutProvider implements PayoutProvider {
   /**
    * Internal helper to generate a safe, deterministic Cashfree Beneficiary ID.
    */
-  private generateBeneId(PartnersId: string): string {
-    const clean = PartnersId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 30);
+  private generateBeneId(workerId: string): string {
+    const clean = workerId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 30);
     return `volo_${clean}`;
   }
 
   /**
    * Creates contact / beneficiary reference on Cashfree.
    */
-  async createContact(PartnersId: string, name: string, email: string, phone: string): Promise<string> {
-    return this.generateBeneId(PartnersId);
+  async createContact(workerId: string, name: string, email: string, phone: string): Promise<string> {
+    return this.generateBeneId(workerId);
   }
 
   /**
-   * Registers Partners bank account as a beneficiary on Cashfree Payouts.
+   * Registers worker bank account as a beneficiary on Cashfree Payouts.
    */
   async createFundAccount(contactId: string, bankAccountDetails: any): Promise<string> {
     const beneId = contactId.startsWith('volo_') ? contactId : this.generateBeneId(contactId);
@@ -147,14 +147,14 @@ export class CashfreePayoutProvider implements PayoutProvider {
 
     // If cleanPhone is empty or placeholder 9999999999, query real phone from users table
     if (!cleanPhone || cleanPhone === '9999999999') {
-      const PartnersId = bankAccountDetails?.Partners_id;
-      if (PartnersId) {
+      const workerId = bankAccountDetails?.worker_id;
+      if (workerId) {
         try {
           const { supabaseAdmin } = await import('@/lib/supabase-server');
           const { data: userRec } = await supabaseAdmin
             .from('users')
             .select('phone, email, full_name')
-            .eq('id', PartnersId)
+            .eq('id', workerId)
             .maybeSingle();
           if (userRec?.phone) {
             cleanPhone = String(userRec.phone).replace(/\D/g, '').slice(-10);
@@ -163,7 +163,7 @@ export class CashfreePayoutProvider implements PayoutProvider {
             bankAccountDetails.email = userRec.email;
           }
         } catch (uErr) {
-          console.warn('[Cashfree Payouts] Failed to look up Partners user record:', uErr);
+          console.warn('[Cashfree Payouts] Failed to look up worker user record:', uErr);
         }
       }
     }
@@ -285,14 +285,14 @@ export class CashfreePayoutProvider implements PayoutProvider {
     let cleanPhone = String(bankAccountDetails?.phone || '').replace(/\D/g, '').slice(-10);
 
     if (!cleanPhone || cleanPhone === '9999999999') {
-      const PartnersId = bankAccountDetails?.Partners_id;
-      if (PartnersId) {
+      const workerId = bankAccountDetails?.worker_id;
+      if (workerId) {
         try {
           const { supabaseAdmin } = await import('@/lib/supabase-server');
           const { data: userRec } = await supabaseAdmin
             .from('users')
             .select('phone, email, full_name')
-            .eq('id', PartnersId)
+            .eq('id', workerId)
             .maybeSingle();
           if (userRec?.phone) {
             cleanPhone = String(userRec.phone).replace(/\D/g, '').slice(-10);
@@ -301,7 +301,7 @@ export class CashfreePayoutProvider implements PayoutProvider {
             bankAccountDetails.email = userRec.email;
           }
         } catch (uErr) {
-          console.warn('[Cashfree Payouts] Failed to look up Partners user record:', uErr);
+          console.warn('[Cashfree Payouts] Failed to look up worker user record:', uErr);
         }
       }
     }
@@ -382,8 +382,8 @@ export class CashfreePayoutProvider implements PayoutProvider {
         },
         body: JSON.stringify(payload),
       });
-    } catch (netPartnersr: any) {
-      console.error(`[Cashfree Payouts] Network error requesting transfer ${transferId}:`, netPartnersr);
+    } catch (networkErr: any) {
+      console.error(`[Cashfree Payouts] Network error requesting transfer ${transferId}:`, networkErr);
       const uncertainErr: any = new Error(`Network timeout contacting Cashfree. Transfer may be pending with ID: ${transferId}`);
       uncertainErr.isUncertain = true;
       uncertainErr.transferId = transferId;

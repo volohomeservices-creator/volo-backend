@@ -12,7 +12,7 @@ import { CashfreePayoutProvider } from '@/lib/payouts/cashfree-payout-provider';
 export const dynamic = 'force-dynamic';
 
 const directPayoutSchema = z.object({
-  PartnersId: z.string().uuid(),
+  workerId: z.string().uuid(),
   amount: z.number().positive('Amount must be greater than 0'),
   payoutSource: z.enum(['WALLET_DEDUCTION', 'DIRECT_BONUS']),
   payoutType: z.enum(['REFERRAL_BONUS', 'SIGNUP_BONUS', 'WALLET_WITHDRAWAL', 'INCENTIVE', 'OTHER']).optional(),
@@ -20,7 +20,7 @@ const directPayoutSchema = z.object({
   remarks: z.string().optional()
 });
 
-// GET: Return all direct / promotional payouts and eligible partners with bank accounts
+// GET: Return all direct / promotional payouts and eligible captains with bank accounts
 export async function GET(request: Request) {
   try {
     const session = await requireRole(request, 'admin');
@@ -31,7 +31,7 @@ export async function GET(request: Request) {
       .from('payouts')
       .select(`
         id,
-        Partners_id,
+        worker_id,
         settlement_batch_id,
         amount,
         provider,
@@ -45,7 +45,7 @@ export async function GET(request: Request) {
         failure_reason,
         processed_at,
         created_at,
-        Partnerss:Partnerss!inner (
+        workers:workers!inner (
           id,
           users:users!inner (
             id,
@@ -86,12 +86,12 @@ export async function GET(request: Request) {
       console.error('[Direct Payout API] Error querying referrals:', rErr);
     }
 
-    // 3. Fetch all registered bank accounts with Partners and user details
+    // 3. Fetch all registered bank accounts with worker and user details
     const { data: bankAccounts, error: bErr } = await supabaseAdmin
-      .from('Partners_bank_accounts')
+      .from('worker_bank_accounts')
       .select(`
         id,
-        Partners_id,
+        worker_id,
         bank_name,
         account_last_four,
         ifsc_code,
@@ -99,7 +99,7 @@ export async function GET(request: Request) {
         is_verified,
         is_primary,
         account_holder_name,
-        Partnerss:Partnerss!inner (
+        workers:workers!inner (
           id,
           users:users!inner (
             id,
@@ -116,26 +116,26 @@ export async function GET(request: Request) {
 
     // 4. Fetch wallets to pair with bank accounts
     const { data: wallets } = await supabaseAdmin
-      .from('Partners_wallets')
-      .select('Partners_id, balance');
+      .from('worker_wallets')
+      .select('worker_id, balance');
 
     const walletMap = new Map<string, number>();
     (wallets || []).forEach((w: any) => {
-      walletMap.set(w.Partners_id, Number(w.balance || 0));
+      walletMap.set(w.worker_id, Number(w.balance || 0));
     });
 
-    // Format eligible partners with their verified bank accounts & balances
-    const PartnerssMap = new Map<string, any>();
+    // Format eligible captains with their verified bank accounts & balances
+    const captainsMap = new Map<string, any>();
     (bankAccounts || []).forEach((b: any) => {
-      const wId = b.Partners_id;
-      const userName = b.Partnerss?.users?.full_name || b.account_holder_name || 'Partner';
-      const userPhone = b.Partnerss?.users?.phone || 'N/A';
+      const wId = b.worker_id;
+      const userName = b.workers?.users?.full_name || b.account_holder_name || 'Captain';
+      const userPhone = b.workers?.users?.phone || 'N/A';
       const balance = walletMap.get(wId) ?? 0;
 
       // Keep primary bank account or first verified
-      if (!PartnerssMap.has(wId) || (b.is_primary && !PartnerssMap.get(wId).is_primary)) {
-        PartnerssMap.set(wId, {
-          PartnersId: wId,
+      if (!captainsMap.has(wId) || (b.is_primary && !captainsMap.get(wId).is_primary)) {
+        captainsMap.set(wId, {
+          workerId: wId,
           fullName: userName,
           phone: userPhone,
           bankName: b.bank_name,
@@ -158,24 +158,24 @@ export async function GET(request: Request) {
       const refReward = Number(ref.reward_amount || 0);
       if (refReward > 0 && ref.referrer_id) {
         const paidToReferrer = referralPayoutsList
-          .filter((p: any) => p.Partners_id === ref.referrer_id && ['PAID', 'PROCESSING'].includes(p.status))
+          .filter((p: any) => p.worker_id === ref.referrer_id && ['PAID', 'PROCESSING'].includes(p.status))
           .reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
 
         const pending = Math.max(0, refReward - paidToReferrer);
-        const bank = (bankAccounts || []).find((b: any) => b.Partners_id === ref.referrer_id);
+        const bank = (bankAccounts || []).find((b: any) => b.worker_id === ref.referrer_id);
         const walletBal = walletMap.get(ref.referrer_id) ?? 0;
 
         if (pending > 0) {
           pendingReferrals.push({
             id: `ref_referrer_${ref.id}`,
             referralId: ref.id,
-            PartnersId: ref.referrer_id,
-            PartnersName: ref.referrer?.full_name || 'Referrer Partner',
+            workerId: ref.referrer_id,
+            captainName: ref.referrer?.full_name || 'Referrer Captain',
             phone: ref.referrer?.phone || 'N/A',
             role: 'REFERRER',
             typeLabel: 'Referral Invite Bonus',
             referralCode: ref.referral_code,
-            counterpartName: ref.referred?.full_name || 'Invited Partner',
+            counterpartName: ref.referred?.full_name || 'Invited Captain',
             counterpartPhone: ref.referred?.phone || '',
             totalReward: refReward,
             disbursedAmount: paidToReferrer,
@@ -197,24 +197,24 @@ export async function GET(request: Request) {
       const refereeReward = Number(ref.referee_reward_amount || 0);
       if (refereeReward > 0 && ref.referred_user_id) {
         const paidToReferee = referralPayoutsList
-          .filter((p: any) => p.Partners_id === ref.referred_user_id && ['PAID', 'PROCESSING'].includes(p.status))
+          .filter((p: any) => p.worker_id === ref.referred_user_id && ['PAID', 'PROCESSING'].includes(p.status))
           .reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
 
         const pending = Math.max(0, refereeReward - paidToReferee);
-        const bank = (bankAccounts || []).find((b: any) => b.Partners_id === ref.referred_user_id);
+        const bank = (bankAccounts || []).find((b: any) => b.worker_id === ref.referred_user_id);
         const walletBal = walletMap.get(ref.referred_user_id) ?? 0;
 
         if (pending > 0) {
           pendingReferrals.push({
             id: `ref_referee_${ref.id}`,
             referralId: ref.id,
-            PartnersId: ref.referred_user_id,
-            PartnersName: ref.referred?.full_name || 'New Partner',
+            workerId: ref.referred_user_id,
+            captainName: ref.referred?.full_name || 'New Captain',
             phone: ref.referred?.phone || 'N/A',
             role: 'REFEREE',
             typeLabel: 'Sign-up Welcome Bonus',
             referralCode: ref.referral_code,
-            counterpartName: ref.referrer?.full_name || 'Inviting Partner',
+            counterpartName: ref.referrer?.full_name || 'Inviting Captain',
             counterpartPhone: ref.referrer?.phone || '',
             totalReward: refereeReward,
             disbursedAmount: paidToReferee,
@@ -234,12 +234,12 @@ export async function GET(request: Request) {
     });
 
     const formattedPayouts = referralPayoutsList.map((p: any) => {
-      const bank = (bankAccounts || []).find((b: any) => b.Partners_id === p.Partners_id);
+      const bank = (bankAccounts || []).find((b: any) => b.worker_id === p.worker_id);
       return {
         id: p.id,
-        PartnersId: p.Partners_id,
-        fullName: p.Partnerss?.users?.full_name || 'Partner',
-        phone: p.Partnerss?.users?.phone || 'N/A',
+        workerId: p.worker_id,
+        fullName: p.workers?.users?.full_name || 'Captain',
+        phone: p.workers?.users?.phone || 'N/A',
         amount: Number(p.amount || 0),
         status: p.status,
         provider: p.provider,
@@ -261,7 +261,7 @@ export async function GET(request: Request) {
       success: true,
       pendingReferrals,
       payouts: formattedPayouts,
-      partners: Array.from(PartnerssMap.values())
+      captains: Array.from(captainsMap.values())
     });
   } catch (error: any) {
     console.error('[Direct Payout API GET Error]:', error);
@@ -269,7 +269,7 @@ export async function GET(request: Request) {
   }
 }
 
-// POST: Execute a direct Cashfree payout to a partner
+// POST: Execute a direct Cashfree payout to a captain
 export async function POST(request: Request) {
   try {
     const session = await requireRole(request, 'admin');
@@ -278,32 +278,32 @@ export async function POST(request: Request) {
     const { data: body, errorResponse } = await validateBody(request, directPayoutSchema);
     if (errorResponse) return errorResponse;
 
-    const { PartnersId, amount, payoutSource, payoutType, preferredMode, remarks } = body;
+    const { workerId, amount, payoutSource, payoutType, preferredMode, remarks } = body;
 
-    // 1. Fetch user & Partners info
+    // 1. Fetch user & worker info
     const { data: userRec, error: uErr } = await supabaseAdmin
       .from('users')
       .select('id, full_name, phone, email')
-      .eq('id', PartnersId)
+      .eq('id', workerId)
       .maybeSingle();
 
     if (uErr || !userRec) {
-      return NextResponse.json({ error: 'Partners user account not found.' }, { status: 404 });
+      return NextResponse.json({ error: 'Worker user account not found.' }, { status: 404 });
     }
 
-    // 2. Fetch partner's bank account
+    // 2. Fetch captain's bank account
     let { data: bankAccount } = await supabaseAdmin
-      .from('Partners_bank_accounts')
+      .from('worker_bank_accounts')
       .select('*')
-      .eq('Partners_id', PartnersId)
+      .eq('worker_id', workerId)
       .eq('is_primary', true)
       .maybeSingle();
 
     if (!bankAccount) {
       const { data: fallbackBank } = await supabaseAdmin
-        .from('Partners_bank_accounts')
+        .from('worker_bank_accounts')
         .select('*')
-        .eq('Partners_id', PartnersId)
+        .eq('worker_id', workerId)
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -312,7 +312,7 @@ export async function POST(request: Request) {
 
     if (!bankAccount) {
       return NextResponse.json({
-        error: 'Partner does not have a registered bank account. Add or verify a bank account first.'
+        error: 'Captain does not have a registered bank account. Add or verify a bank account first.'
       }, { status: 400 });
     }
 
@@ -321,13 +321,13 @@ export async function POST(request: Request) {
     let walletId = '';
     if (payoutSource === 'WALLET_DEDUCTION') {
       const { data: wallet, error: wErr } = await supabaseAdmin
-        .from('Partners_wallets')
+        .from('worker_wallets')
         .select('id, balance')
-        .eq('Partners_id', PartnersId)
+        .eq('worker_id', workerId)
         .maybeSingle();
 
       if (wErr || !wallet) {
-        return NextResponse.json({ error: 'Partner wallet record not found.' }, { status: 404 });
+        return NextResponse.json({ error: 'Captain wallet record not found.' }, { status: 404 });
       }
 
       currentWalletBalance = Number(wallet.balance || 0);
@@ -343,7 +343,7 @@ export async function POST(request: Request) {
     // 4. Initialize Cashfree Payout Provider
     const provider = new CashfreePayoutProvider();
     const isLive = provider.isLiveEnabled();
-    const userName = userRec.full_name || bankAccount.account_holder_name || 'Partner';
+    const userName = userRec.full_name || bankAccount.account_holder_name || 'Captain';
     const userPhone = userRec.phone || bankAccount.phone || '';
     const userEmail = userRec.email || bankAccount.email || '';
 
@@ -355,11 +355,11 @@ export async function POST(request: Request) {
     };
 
     // 5. Register / sync Cashfree Contact and Beneficiary
-    const contactId = await provider.createContact(PartnersId, userName, userEmail, userPhone);
+    const contactId = await provider.createContact(workerId, userName, userEmail, userPhone);
     const fundAccountId = await provider.createFundAccount(contactId, bankAccountWithContact);
 
     await supabaseAdmin
-      .from('Partners_bank_accounts')
+      .from('worker_bank_accounts')
       .update({
         beneficiary_id: fundAccountId,
         provider_contact_id: contactId,
@@ -369,7 +369,7 @@ export async function POST(request: Request) {
       .eq('id', bankAccount.id);
 
     // 6. Execute Transfer via Cashfree
-    const cleanRef = `dp_${Date.now()}_${PartnersId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6)}`;
+    const cleanRef = `dp_${Date.now()}_${workerId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6)}`;
     const effectiveMode = (preferredMode === 'banktransfer' || !bankAccount.upi_id) ? 'banktransfer' : 'upi';
 
     let transferResult: any;
@@ -395,7 +395,7 @@ export async function POST(request: Request) {
     const resolvedPayoutType = payoutType || (payoutSource === 'WALLET_DEDUCTION' ? 'WALLET_WITHDRAWAL' : 'DIRECT_BONUS');
     const resolvedRemarks = remarks || (
       payoutSource === 'WALLET_DEDUCTION'
-        ? `Partner Wallet withdrawal to ${bankAccount.bank_name} (...${bankAccount.account_last_four})`
+        ? `Captain Wallet withdrawal to ${bankAccount.bank_name} (...${bankAccount.account_last_four})`
         : `Direct promotion bonus to ${bankAccount.bank_name} (...${bankAccount.account_last_four})`
     );
 
@@ -403,7 +403,7 @@ export async function POST(request: Request) {
     const { data: insertedPayout, error: insErr } = await supabaseAdmin
       .from('payouts')
       .insert({
-        Partners_id: PartnersId,
+        worker_id: workerId,
         amount: Number(amount.toFixed(2)),
         provider: 'CASHFREE',
         provider_reference: transferResult.providerPayoutId,
@@ -424,22 +424,22 @@ export async function POST(request: Request) {
       console.error('[Direct Payout API] Error recording payout row:', insErr);
     }
 
-    // 8. If WALLET_DEDUCTION and not failed, debit the partner wallet
+    // 8. If WALLET_DEDUCTION and not failed, debit the captain wallet
     let newBalance = currentWalletBalance;
     if (payoutSource === 'WALLET_DEDUCTION' && !isFailed) {
       newBalance = Number((currentWalletBalance - amount).toFixed(2));
       await supabaseAdmin
-        .from('Partners_wallets')
+        .from('worker_wallets')
         .update({
           balance: newBalance,
           updated_at: new Date().toISOString()
         })
-        .eq('Partners_id', PartnersId);
+        .eq('worker_id', workerId);
 
       await supabaseAdmin
         .from('wallet_transactions')
         .insert({
-          Partners_id: PartnersId,
+          worker_id: workerId,
           type: 'DEBIT',
           amount: amount,
           balance_before: currentWalletBalance,
@@ -448,10 +448,10 @@ export async function POST(request: Request) {
         });
     }
 
-    // 9. Dispatch notification to partner
+    // 9. Dispatch notification to captain
     try {
       await dispatchNotification({
-        userId: PartnersId,
+        userId: workerId,
         type: 'PAYOUT_PROCESSED',
         title: 'Bank Transfer Received! 💸',
         body: `₹${amount.toFixed(2)} has been transferred to your ${bankAccount.bank_name} account (...${bankAccount.account_last_four})${transferResult.utr ? ` with UTR ${transferResult.utr}` : ''}.`,
@@ -473,7 +473,7 @@ export async function POST(request: Request) {
         target_type: 'payouts',
         target_id: insertedPayout?.id || cleanRef,
         metadata: {
-          PartnersId,
+          workerId,
           amount,
           payoutSource,
           payoutType: resolvedPayoutType,

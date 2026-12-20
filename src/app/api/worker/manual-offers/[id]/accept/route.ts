@@ -7,7 +7,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await requireRole(request, 'Partners');
+    const session = await requireRole(request, 'worker');
     const { id: offerId } = await params;
 
     if (!offerId) {
@@ -26,7 +26,7 @@ export async function POST(
     });
 
   } catch (error: any) {
-    console.error('[Partners Accept API] Error:', error);
+    console.error('[Worker Accept API] Error:', error);
     return NextResponse.json(
       { error: error.message || 'Internal server error' },
       { status: error.status || 500 }

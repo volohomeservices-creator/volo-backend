@@ -3,8 +3,8 @@ import { NextRequest, NextResponse } from 'next/server';
 export const dynamic = 'force-dynamic';
 
 /**
- * GET /api/Partners/wallet-topup/checkout
- * Renders a self-contained Razorpay checkout page for Partner wallet top-up.
+ * GET /api/worker/wallet-topup/checkout
+ * Renders a self-contained Razorpay checkout page for Captain wallet top-up.
  * Used by both mobile (WebView) and web (popup/redirect).
  */
 export async function GET(request: NextRequest) {
@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Add Funds | VOLO Partner Wallet</title>
+  <title>Add Funds | VOLO Captain Wallet</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -82,9 +82,9 @@ export async function GET(request: NextRequest) {
 </head>
 <body>
   <div class="card">
-    <div class="badge">PARTNER WALLET TOP-UP</div>
+    <div class="badge">CAPTAIN WALLET TOP-UP</div>
     <h1>Add Funds to Wallet</h1>
-    <p>Securely add money to your VOLO Partner commission wallet via UPI, cards, or net banking.</p>
+    <p>Securely add money to your VOLO Captain commission wallet via UPI, cards, or net banking.</p>
     <div class="amount-box">
       <div class="amount-label">Top-Up Amount</div>
       <div class="amount-val">&#8377;${Number(displayAmount) || (Number(amount) / 100).toFixed(0)}</div>
@@ -101,7 +101,7 @@ export async function GET(request: NextRequest) {
     <form id="rzp-fallback-form" method="POST" action="https://api.razorpay.com/v1/checkout/embedded" style="display:none;">
       <input type="hidden" name="key_id" value="${keyId}" />
       <input type="hidden" name="order_id" value="${orderId}" />
-      <input type="hidden" name="name" value="VOLO Partner Wallet" />
+      <input type="hidden" name="name" value="VOLO Captain Wallet" />
       <input type="hidden" name="description" value="Wallet Recharge" />
       <input type="hidden" name="amount" value="${amount}" />
       <input type="hidden" name="currency" value="${currency}" />
@@ -146,14 +146,14 @@ export async function GET(request: NextRequest) {
         amount: '${amount}',
         currency: '${currency}',
         name: 'VOLO Home Services',
-        description: 'Partner Wallet Top-Up',
+        description: 'Captain Wallet Top-Up',
         order_id: '${orderId}',
         theme: { color: '#10B981' },
         handler: function(response) {
           hideSpinner();
           statusEl.className = 'status-msg status-info';
           statusEl.innerText = 'Verifying payment...';
-          fetch('/api/Partners/wallet-topup/verify', {
+          fetch('/api/worker/wallet-topup/verify', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(response)

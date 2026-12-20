@@ -96,9 +96,9 @@ export async function POST(request: Request) {
         amount: amount,
         status: 'PENDING',
       })
-      .then(() => { })
+      .then(() => {})
       .catch(() => {
-        // Table might have Partners_id column or not exist yet, continue safely
+        // Table might have worker_id column or not exist yet, continue safely
       });
 
     const keyId = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || '';

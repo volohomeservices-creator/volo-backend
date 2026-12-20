@@ -8,19 +8,19 @@ import { startOfDay, startOfWeek, startOfMonth, format, parseISO, isWithinInterv
 export async function GET(request: Request) {
   const cacheHeaders = { 'Cache-Control': 'no-store, max-age=0, must-revalidate' };
   try {
-    const session = await requireRole(request, 'Partners');
-    const PartnersId = session.user_id;
+    const session = await requireRole(request, 'worker');
+    const workerId = session.user_id;
 
     const { searchParams } = new URL(request.url);
     const period = searchParams.get('period') || 'week'; // today, week, month, custom
     const dateFrom = searchParams.get('date_from') || '';
     const dateTo = searchParams.get('date_to') || '';
 
-    // Fetch all completed bookings for the Partners
+    // Fetch all completed bookings for the worker
     const { data: bookings, error } = await supabaseAdmin
       .from('bookings')
       .select('id, total_amount, completed_at')
-      .eq('Partners_id', PartnersId)
+      .eq('worker_id', workerId)
       .eq('status', 'COMPLETED');
 
     if (error) throw error;
@@ -113,18 +113,18 @@ export async function GET(request: Request) {
     const monthEarnings = Number((monthGross * 0.85).toFixed(2));
     const allTimeEarnings = Number((allTimeGross * 0.85).toFixed(2));
 
-    // Fetch actual database wallet balance for the Partners
+    // Fetch actual database wallet balance for the worker
     let { data: wallet } = await supabaseAdmin
-      .from('Partners_wallets')
+      .from('worker_wallets')
       .select('*')
-      .eq('Partners_id', PartnersId)
+      .eq('worker_id', workerId)
       .maybeSingle();
 
     if (!wallet) {
       // Auto-create wallet if it doesn't exist yet
       const { data: newWallet } = await supabaseAdmin
-        .from('Partners_wallets')
-        .insert({ Partners_id: PartnersId, balance: 0.00, minimum_balance: -500.00 })
+        .from('worker_wallets')
+        .insert({ worker_id: workerId, balance: 0.00, minimum_balance: -500.00 })
         .select('*')
         .single();
       wallet = newWallet;
@@ -134,14 +134,14 @@ export async function GET(request: Request) {
     const { data: txns } = await supabaseAdmin
       .from('wallet_transactions')
       .select('*')
-      .eq('Partners_id', PartnersId)
+      .eq('worker_id', workerId)
       .order('created_at', { ascending: false })
       .limit(20);
 
     const { data: recentCompletedBookings } = await supabaseAdmin
       .from('bookings')
       .select('id, total_amount, completed_at, service_items(name)')
-      .eq('Partners_id', PartnersId)
+      .eq('worker_id', workerId)
       .eq('status', 'COMPLETED')
       .order('completed_at', { ascending: false })
       .limit(10);
@@ -177,7 +177,7 @@ export async function GET(request: Request) {
       transactions: finalTransactions
     }, { headers: cacheHeaders });
   } catch (error: any) {
-    console.error('Error fetching Partners earnings:', error.message || error);
+    console.error('Error fetching worker earnings:', error.message || error);
     return NextResponse.json(
       { error: error.message || 'Internal server error' },
       { status: error.status || 500, headers: cacheHeaders }
@@ -187,8 +187,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   return NextResponse.json(
-    {
-      error: 'Direct commission top-up is disabled. Please create a Razorpay order via POST /api/Partners/wallet-topup and verify via POST /api/Partners/wallet-topup/verify.'
+    { 
+      error: 'Direct commission top-up is disabled. Please create a Razorpay order via POST /api/worker/wallet-topup and verify via POST /api/worker/wallet-topup/verify.' 
     },
     { status: 400 }
   );

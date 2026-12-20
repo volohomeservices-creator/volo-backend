@@ -1,7 +1,7 @@
 export const DEFAULT_ROLE_PERMISSIONS: Record<string, Record<string, boolean>> = {
   super_admin: {
     manage_bookings: true,
-    manage_Partnerss: true,
+    manage_workers: true,
     manage_finance: true,
     manage_services: true,
     manage_marketing: true,
@@ -11,7 +11,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, Record<string, boolean>> =
   },
   operations: {
     manage_bookings: true,
-    manage_Partnerss: true,
+    manage_workers: true,
     manage_safety: true,
     manage_services: true,
     view_analytics: true,
@@ -23,7 +23,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, Record<string, boolean>> =
     manage_finance: true,
     view_analytics: true,
     manage_bookings: false,
-    manage_Partnerss: false,
+    manage_workers: false,
     manage_services: false,
     manage_marketing: false,
     manage_safety: false,
@@ -31,7 +31,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, Record<string, boolean>> =
   },
   support: {
     manage_bookings: true,
-    manage_Partnerss: true,
+    manage_workers: true,
     manage_safety: true,
     manage_finance: false,
     manage_services: false,
@@ -43,7 +43,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, Record<string, boolean>> =
     manage_marketing: true,
     view_analytics: true,
     manage_bookings: false,
-    manage_Partnerss: false,
+    manage_workers: false,
     manage_finance: false,
     manage_services: false,
     manage_safety: false,
@@ -51,7 +51,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, Record<string, boolean>> =
   },
   custom: {
     manage_bookings: false,
-    manage_Partnerss: false,
+    manage_workers: false,
     manage_finance: false,
     manage_services: false,
     manage_marketing: false,

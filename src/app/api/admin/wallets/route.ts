@@ -10,23 +10,23 @@ import { dispatchNotification } from '@/lib/notification-dispatcher';
 
 export const dynamic = 'force-dynamic';
 
-// GET /api/admin/wallets - List all partner/Partners wallets with user info
+// GET /api/admin/wallets - List all captain/worker wallets with user info
 export async function GET(request: Request) {
   try {
     const session = await requireRole(request, 'admin');
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { data, error } = await supabaseAdmin
-      .from('Partners_wallets')
+      .from('worker_wallets')
       .select(`
         id,
-        Partners_id,
+        worker_id,
         balance,
         minimum_balance,
         is_active,
         created_at,
         updated_at,
-        Partnerss:Partnerss!inner (
+        workers:workers!inner (
           id,
           status,
           kyc_status,
@@ -46,14 +46,14 @@ export async function GET(request: Request) {
 
     const formatted = (data || []).map((w: any) => ({
       id: w.id,
-      Partners_id: w.Partners_id,
-      full_name: w.Partnerss?.users?.full_name || 'Partner',
-      phone: w.Partnerss?.users?.phone || 'N/A',
+      worker_id: w.worker_id,
+      full_name: w.workers?.users?.full_name || 'Captain',
+      phone: w.workers?.users?.phone || 'N/A',
       balance: Number(w.balance || 0),
       minimum_balance: Number(w.minimum_balance || -500),
       is_active: w.is_active ?? true,
-      status: w.Partnerss?.status || 'OFFLINE',
-      kyc_status: w.Partnerss?.kyc_status || 'PENDING'
+      status: w.workers?.status || 'OFFLINE',
+      kyc_status: w.workers?.kyc_status || 'PENDING'
     }));
 
     return NextResponse.json({ wallets: formatted });
@@ -63,7 +63,7 @@ export async function GET(request: Request) {
   }
 }
 
-// POST /api/admin/wallets - Adjust partner wallet balance (Credit / Debit)
+// POST /api/admin/wallets - Adjust captain wallet balance (Credit / Debit)
 export async function POST(request: Request) {
   try {
     const session = await requireRole(request, 'admin');
@@ -71,7 +71,7 @@ export async function POST(request: Request) {
 
     const schema = z.object({
       walletId: z.string().optional(),
-      PartnersId: z.string().optional(),
+      workerId: z.string().optional(),
       amount: z.number().positive('Amount must be greater than 0'),
       type: z.enum(['CREDIT', 'DEBIT']),
       reason: z.string().optional()
@@ -80,20 +80,20 @@ export async function POST(request: Request) {
     const { data: body, errorResponse } = await validateBody(request, schema);
     if (errorResponse) return errorResponse;
 
-    const { walletId, PartnersId, amount, type, reason } = body;
+    const { walletId, workerId, amount, type, reason } = body;
 
-    let targetWalletQuery = supabaseAdmin.from('Partners_wallets').select('*');
+    let targetWalletQuery = supabaseAdmin.from('worker_wallets').select('*');
     if (walletId) {
       targetWalletQuery = targetWalletQuery.eq('id', walletId);
-    } else if (PartnersId) {
-      targetWalletQuery = targetWalletQuery.eq('Partners_id', PartnersId);
+    } else if (workerId) {
+      targetWalletQuery = targetWalletQuery.eq('worker_id', workerId);
     } else {
-      return NextResponse.json({ error: 'walletId or PartnersId is required' }, { status: 400 });
+      return NextResponse.json({ error: 'walletId or workerId is required' }, { status: 400 });
     }
 
     const { data: wallet, error: fetchErr } = await targetWalletQuery.single();
     if (fetchErr || !wallet) {
-      return NextResponse.json({ error: 'Partners wallet not found' }, { status: 404 });
+      return NextResponse.json({ error: 'Worker wallet not found' }, { status: 404 });
     }
 
     const prevBal = Number(wallet.balance || 0);
@@ -102,7 +102,7 @@ export async function POST(request: Request) {
 
     // 1. Update wallet balance
     const { error: updateErr } = await supabaseAdmin
-      .from('Partners_wallets')
+      .from('worker_wallets')
       .update({
         balance: newBal,
         updated_at: new Date().toISOString()
@@ -114,7 +114,7 @@ export async function POST(request: Request) {
     // 2. Insert transaction statement record
     const description = reason || (type === 'CREDIT' ? 'Admin Wallet Credit' : 'Admin Wallet Debit');
     await supabaseAdmin.from('wallet_transactions').insert({
-      Partners_id: wallet.Partners_id,
+      worker_id: wallet.worker_id,
       type: type,
       amount: amount,
       balance_before: prevBal,
@@ -126,20 +126,20 @@ export async function POST(request: Request) {
     await logAuditAction({
       admin_id: session.user_id,
       action: (type === 'CREDIT' ? 'WALLET_TOPUP' : 'WALLET_DEBIT') as any,
-      target_type: 'Partners_wallets',
+      target_type: 'worker_wallets',
       target_id: wallet.id,
-      metadata: { Partners_id: wallet.Partners_id, prevBal, newBal, amount, type, reason }
+      metadata: { worker_id: wallet.worker_id, prevBal, newBal, amount, type, reason }
     });
 
-    // 4. Notify the Partners
+    // 4. Notify the worker
     try {
       await dispatchNotification({
-        userId: wallet.Partners_id,
+        userId: wallet.worker_id,
         type: type === 'CREDIT' ? 'PAYMENT_SUCCESS' : 'SETTLEMENT_PROCESSED',
         title: type === 'CREDIT' ? '🎁 Wallet Credited' : '⚠️ Wallet Balance Adjusted',
         body: type === 'CREDIT'
-          ? `₹${amount} has been added to your Partner wallet. New balance: ₹${newBal.toFixed(2)}.`
-          : `₹${amount} was adjusted from your Partner wallet. New balance: ₹${newBal.toFixed(2)}.`,
+          ? `₹${amount} has been added to your Captain wallet. New balance: ₹${newBal.toFixed(2)}.`
+          : `₹${amount} was adjusted from your Captain wallet. New balance: ₹${newBal.toFixed(2)}.`,
         data: { amount: amount.toString(), newBalance: newBal.toString() }
       });
     } catch (notifErr) {
@@ -149,7 +149,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       balance: newBal,
-      message: `Successfully ${type === 'CREDIT' ? 'credited' : 'debited'} ₹${amount} to partner wallet.`
+      message: `Successfully ${type === 'CREDIT' ? 'credited' : 'debited'} ₹${amount} to captain wallet.`
     });
   } catch (error: any) {
     console.error('[Admin Wallets POST Error]:', error);

@@ -10,7 +10,7 @@ export async function GET(request: Request) {
     const cacheHeaders = { 'Cache-Control': 'no-store, max-age=0, must-revalidate' };
     let session;
     try {
-      session = await requireRole(request, 'Partners');
+      session = await requireRole(request, 'worker');
     } catch (err: any) {
       if (err.status === 401) {
         return Response.json(
@@ -20,60 +20,60 @@ export async function GET(request: Request) {
       }
       throw err;
     }
-    const PartnersId = session.user_id;
+    const workerId = session.user_id;
 
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
     const [
-      PartnersRes,
+      workerRes,
       walletRes,
       profileRes,
       allBookingsRes,
       notificationsRes,
       liveLocRes
     ] = await Promise.all([
-      supabaseAdmin.from('Partnerss').select('status, kyc_status, current_lat, current_lng, rating, Partners_id_code, service_category_ids, selfie_url').eq('id', PartnersId).single(),
-      supabaseAdmin.from('Partners_wallets').select('balance').eq('Partners_id', PartnersId).maybeSingle(),
-      supabaseAdmin.from('Partners_profiles').select('address, city, state, skills, experience, languages, bio').eq('Partners_id', PartnersId).maybeSingle(),
+      supabaseAdmin.from('workers').select('status, kyc_status, current_lat, current_lng, rating').eq('id', workerId).single(),
+      supabaseAdmin.from('worker_wallets').select('balance').eq('worker_id', workerId).maybeSingle(),
+      supabaseAdmin.from('worker_profiles').select('address, city, state, skills, experience, languages, bio').eq('worker_id', workerId).maybeSingle(),
       supabaseAdmin.from('bookings').select('id, status, scheduled_at, created_at, completed_at, total_amount')
-        .eq('Partners_id', PartnersId),
-      supabaseAdmin.from('notifications').select('id, user_id, title, body, created_at, is_read, data').eq('user_id', PartnersId).order('created_at', { ascending: false }).limit(50),
-      supabaseAdmin.from('Partners_live_locations').select('latitude, longitude').eq('Partners_id', PartnersId).maybeSingle()
+        .eq('worker_id', workerId),
+      supabaseAdmin.from('notifications').select('id, user_id, title, body, created_at, is_read, data').eq('user_id', workerId).order('created_at', { ascending: false }).limit(50),
+      supabaseAdmin.from('worker_live_locations').select('latitude, longitude').eq('worker_id', workerId).maybeSingle()
     ]);
 
-    if (PartnersRes.error || !PartnersRes.data) {
-      return NextResponse.json({ error: 'Partners not found' }, { status: 404, headers: cacheHeaders });
+    if (workerRes.error || !workerRes.data) {
+      return NextResponse.json({ error: 'Worker not found' }, { status: 404, headers: cacheHeaders });
     }
 
     // Fetch active broadcasting dispatches (optimized select fields)
     const [rejectionsRes, broadcastingRes] = await Promise.all([
-      supabaseAdmin.from('Partners_job_rejections').select('booking_id').eq('Partners_id', PartnersId),
+      supabaseAdmin.from('worker_job_rejections').select('booking_id').eq('worker_id', workerId),
       supabaseAdmin.from('bookings').select(`
         id, status, total_amount, lat, lng, address_line, scheduled_at, created_at,
         service_items(name),
         customer:users!bookings_customer_id_fkey(full_name),
-        assignment_queue!inner(status, group_Partnerss, group_expires_at)
+        assignment_queue!inner(status, group_workers, group_expires_at)
       `)
-        .eq('status', 'PENDING_ASSIGNMENT')
-        .eq('assignment_queue.status', 'BROADCASTING')
-        .gt('assignment_queue.group_expires_at', new Date().toISOString())
+      .eq('status', 'PENDING_ASSIGNMENT')
+      .eq('assignment_queue.status', 'BROADCASTING')
+      .gt('assignment_queue.group_expires_at', new Date().toISOString())
     ]);
 
-    const Partners = PartnersRes.data;
+    const worker = workerRes.data;
 
-    // Auto-heal/sync kyc_status if Partners_kyc was approved
-    if (Partners.kyc_status !== 'APPROVED') {
+    // Auto-heal/sync kyc_status if worker_kyc was approved
+    if (worker.kyc_status !== 'APPROVED') {
       const { data: kycRow } = await supabaseAdmin
-        .from('Partners_kyc')
+        .from('worker_kyc')
         .select('overall_status')
-        .eq('Partners_id', PartnersId)
+        .eq('worker_id', workerId)
         .maybeSingle();
 
       if (kycRow?.overall_status === 'APPROVED') {
         await supabaseAdmin
-          .from('Partnerss')
+          .from('workers')
           .update({ kyc_status: 'APPROVED' })
-          .eq('id', PartnersId);
-        Partners.kyc_status = 'APPROVED';
+          .eq('id', workerId);
+        worker.kyc_status = 'APPROVED';
       }
     }
     const profile = (profileRes.data || {}) as any;
@@ -81,13 +81,13 @@ export async function GET(request: Request) {
     const totalBookingsCount = bookings.length;
     const completedJobsCount = bookings.filter(b => b.status === 'COMPLETED').length;
     const cancelledJobsCount = bookings.filter(b => b.status === 'CANCELLED' || b.status === 'REJECTED').length;
-    const inProgressJobsCount = bookings.filter(b => ['IN_PROGRESS', 'ON_THE_WAY', 'ARRIVED', 'Partners_ACCEPTED'].includes(b.status)).length;
+    const inProgressJobsCount = bookings.filter(b => ['IN_PROGRESS', 'ON_THE_WAY', 'ARRIVED', 'WORKER_ACCEPTED'].includes(b.status)).length;
     const notificationsRaw = notificationsRes.data || [];
-    const filteredNotifications = await filterRealNotifications(notificationsRaw, PartnersId);
+    const filteredNotifications = await filterRealNotifications(notificationsRaw, workerId);
     const notifications = filteredNotifications.slice(0, 25);
 
     // Fetch user details for profile completion
-    const { data: user } = await supabaseAdmin.from('users').select('full_name, email, phone, avatar_url').eq('id', PartnersId).single();
+    const { data: user } = await supabaseAdmin.from('users').select('full_name, email, phone, avatar_url').eq('id', workerId).single();
 
     // Calculate profile completion percentage
     let completedFields = 0;
@@ -108,17 +108,17 @@ export async function GET(request: Request) {
 
     // Filter today's, completed, pending, upcoming jobs
     const today = new Date().toISOString().split('T')[0];
-
+    
     const todayJobs = bookings.filter(b => b.created_at?.startsWith(today) || b.scheduled_at?.startsWith(today));
-    const pendingJobs = bookings.filter(b => b.status === 'PENDING_ASSIGNMENT' || b.status === 'Partners_ASSIGNED');
-    const upcomingJobs = bookings.filter(b => b.status === 'Partners_ACCEPTED' && b.scheduled_at && new Date(b.scheduled_at) > new Date());
+    const pendingJobs = bookings.filter(b => b.status === 'PENDING_ASSIGNMENT' || b.status === 'WORKER_ASSIGNED');
+    const upcomingJobs = bookings.filter(b => b.status === 'WORKER_ACCEPTED' && b.scheduled_at && new Date(b.scheduled_at) > new Date());
 
-    // Calculate Partners payout share stats for dashboard
+    // Calculate worker payout share stats for dashboard
     const completedTodayBookings = bookings.filter(b => b.status === 'COMPLETED' && (b.completed_at?.startsWith(today) || b.created_at?.startsWith(today)));
     const completed_today = completedTodayBookings.length;
     const today_earnings = completedTodayBookings.reduce((sum, b) => sum + (Number(b.total_amount || 0) * 0.85), 0);
 
-    // Fetch active job (Partners_ACCEPTED, ON_THE_WAY, ARRIVED, IN_PROGRESS)
+    // Fetch active job (WORKER_ACCEPTED, ON_THE_WAY, ARRIVED, IN_PROGRESS)
     const { data: activeJob } = await supabaseAdmin
       .from('bookings')
       .select(`
@@ -126,8 +126,8 @@ export async function GET(request: Request) {
         service_items(name),
         customer:users!bookings_customer_id_fkey(full_name, phone)
       `)
-      .eq('Partners_id', PartnersId)
-      .in('status', ['Partners_ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS'])
+      .eq('worker_id', workerId)
+      .in('status', ['WORKER_ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS'])
       .order('updated_at', { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -145,8 +145,8 @@ export async function GET(request: Request) {
     } : null;
 
     const liveLoc = liveLocRes.data;
-    const current_lat = liveLoc ? Number(liveLoc.latitude) : Partners.current_lat;
-    const current_lng = liveLoc ? Number(liveLoc.longitude) : Partners.current_lng;
+    const current_lat = liveLoc ? Number(liveLoc.latitude) : worker.current_lat;
+    const current_lng = liveLoc ? Number(liveLoc.longitude) : worker.current_lng;
 
     const rejectedBookingIds = new Set((rejectionsRes.data || []).map(r => r.booking_id));
 
@@ -162,8 +162,8 @@ export async function GET(request: Request) {
         return false;
       }
 
-      const groupPartnerss = b.assignment_queue?.group_Partnerss || [];
-      const isInGroup = groupPartnerss.some((gw: any) => gw.Partners_id === PartnersId);
+      const groupWorkers = b.assignment_queue?.group_workers || [];
+      const isInGroup = groupWorkers.some((gw: any) => gw.worker_id === workerId);
       return isInGroup;
     });
 
@@ -171,11 +171,11 @@ export async function GET(request: Request) {
       const R = 6371; // km
       const dLat = (lat2 - lat1) * Math.PI / 180;
       const dLon = (lon2 - lon1) * Math.PI / 180;
-      const a =
-        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-        Math.sin(dLon / 2) * Math.sin(dLon / 2);
-      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      const a = 
+        Math.sin(dLat/2) * Math.sin(dLat/2) +
+        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
+        Math.sin(dLon/2) * Math.sin(dLon/2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
       return R * c;
     };
 
@@ -196,12 +196,12 @@ export async function GET(request: Request) {
         expiresAt: b.assignment_queue?.group_expires_at || new Date(new Date(b.created_at).getTime() + 120000).toISOString()
       };
     })
-      .sort((a, b) => a.distance_km - b.distance_km);
+    .sort((a, b) => a.distance_km - b.distance_km);
 
     return NextResponse.json({
       profileCompletion,
-      currentStatus: Partners.status,
-      kycStatus: Partners.kyc_status,
+      currentStatus: worker.status,
+      kycStatus: worker.kyc_status,
       current_lat,
       current_lng,
       totalBookingsCount,
@@ -216,34 +216,28 @@ export async function GET(request: Request) {
       activeJob: formattedActiveJob,
       broadcastJobs,
       user: {
-        id: PartnersId,
+        id: workerId,
         full_name: user?.full_name || '',
         avatar_url: user?.avatar_url || null,
         email: user?.email || '',
         phone: user?.phone || '',
       },
-      Partners: {
-        id: PartnersId,
+      worker: {
+        id: workerId,
         full_name: user?.full_name || '',
-        phone: user?.phone || '',
-        rating: Number(Partners.rating ?? 5.0),
-        Partners_id_code: Partners.Partners_id_code || null,
-        service_category_ids: Partners.service_category_ids || [],
-        selfie_url: Partners.selfie_url || null,
-        skills: profileRes.data?.skills || []
+        rating: Number(worker.rating ?? 5.0),
       },
-      Partners_id_code: Partners.Partners_id_code || null,
       stats: {
         today_earnings: Math.round(today_earnings),
         completed_today,
-        rating: Number(Partners.rating ?? 5.0),
+        rating: Number(worker.rating ?? 5.0),
         total_bookings: totalBookingsCount,
         completed_jobs: completedJobsCount,
         cancelled_jobs: cancelledJobsCount
       }
     }, { headers: cacheHeaders });
   } catch (error: any) {
-    console.error('Error fetching Partners dashboard stats:', error.message || error);
+    console.error('Error fetching worker dashboard stats:', error.message || error);
     return NextResponse.json(
       { error: error.message || 'Internal server error' },
       { status: error.status || 500, headers: { 'Cache-Control': 'no-store, max-age=0, must-revalidate' } }
