@@ -201,23 +201,29 @@ export async function PATCH(request: Request) {
       }
     }
 
-    // 3. Update profile fields
+    // 3. Update profile fields (preserve existing skills/languages when omitted)
     const targetCity = city || 'Bangalore';
     const targetState = state || 'Karnataka';
 
+    const profilePayload: Record<string, any> = {
+      worker_id: workerId,
+      address,
+      city: targetCity,
+      state: targetState,
+      experience: Number(experience || 0),
+      bio,
+      updated_at: new Date().toISOString()
+    };
+    if (Array.isArray(skills)) {
+      profilePayload.skills = skills;
+    }
+    if (Array.isArray(languages)) {
+      profilePayload.languages = languages;
+    }
+
     const { error: profileErr } = await supabaseAdmin
       .from('worker_profiles')
-      .upsert({
-        worker_id: workerId,
-        address,
-        city: targetCity,
-        state: targetState,
-        skills: skills || [],
-        experience: Number(experience || 0),
-        languages: languages || [],
-        bio,
-        updated_at: new Date().toISOString()
-      });
+      .upsert(profilePayload);
 
     if (profileErr) throw profileErr;
 

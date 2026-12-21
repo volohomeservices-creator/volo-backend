@@ -877,22 +877,29 @@ export async function GET(
 
       let availableWorkers: any[] = [];
 
-      // If a booking is selected, search nearby workers via Haversine calculation
+      // If a booking is selected, search nearby eligible workers via Haversine calculation
       if (bookingId) {
         const { data: targetJob } = await supabaseAdmin
           .from('bookings')
-          .select('lat, lng')
+          .select('lat, lng, payment_mode, service_items(category_id, skill_tag)')
           .eq('id', bookingId)
           .single();
 
         if (targetJob) {
+          const serviceMeta = Array.isArray((targetJob as any).service_items)
+            ? (targetJob as any).service_items[0]
+            : (targetJob as any).service_items;
           const supabaseAdminAny: any = supabaseAdmin;
           const { data: nearbyWorkers, error: rpcErr } = await supabaseAdminAny.rpc(
-            'find_nearby_workers',
+            'find_nearby_eligible_workers',
             {
               p_lat: targetJob.lat,
               p_lng: targetJob.lng,
-              radius_km: 25.0 // search up to 25km for manual assignments
+              p_radius_km: 25.0,
+              p_service_category_id: serviceMeta?.category_id || null,
+              p_booking_id: bookingId,
+              p_payment_mode: targetJob.payment_mode || 'ONLINE',
+              p_skill_tag: serviceMeta?.skill_tag || null
             }
           );
 

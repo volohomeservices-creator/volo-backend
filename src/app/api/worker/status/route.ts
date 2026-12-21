@@ -102,6 +102,20 @@ export async function PATCH(request: Request) {
 
     if (updateErr) throw updateErr;
 
+    if (status === 'ONLINE' && lat !== null && lng !== null) {
+      await supabaseAdmin
+        .from('worker_live_locations')
+        .upsert(
+          {
+            worker_id: workerId,
+            latitude: lat,
+            longitude: lng,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'worker_id' }
+        );
+    }
+
     // 4. Update vacation mode if toggled via status
     if (status === 'VACATION') {
       await supabaseAdmin
