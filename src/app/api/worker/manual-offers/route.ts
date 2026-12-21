@@ -57,7 +57,8 @@ export async function GET(request: Request) {
         )
       `)
       .eq('worker_id', workerId)
-      .in('status', ['ASSIGNED', 'EXPIRED'])
+      .eq('status', 'ASSIGNED')
+      .gt('expires_at', new Date().toISOString())
       .in('booking.status', ['MANUAL_ASSIGNMENT_REQUIRED', 'PENDING_ASSIGNMENT']);
 
     if (fetchErr) {

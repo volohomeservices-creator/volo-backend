@@ -76,9 +76,10 @@ export const workerProfileUpdateSchema = z.object({
 }).strict();
 
 export const workerLocationUpdateSchema = z.object({
+  capturedAt: z.number().finite().optional(),
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
-  heading: z.number().min(0).max(360).optional(),
+  heading: z.preprocess(value => value === -1 ? undefined : value, z.number().min(0).max(360).optional()),
   accuracy: z.number().optional(),
   speed: z.number().optional(),
   deviceType: z.string().optional()

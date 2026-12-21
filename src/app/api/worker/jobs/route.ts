@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-server';
 
@@ -76,50 +76,14 @@ export async function GET(request: Request) {
 
       if (broadcastErr) throw broadcastErr;
 
-      // Lazy transition of any stale broadcasting queues to MANUAL_ASSIGNMENT_REQUIRED
-      supabaseAdmin
-        .from('assignment_queue')
-        .select('id, booking_id')
-        .eq('status', 'BROADCASTING')
-        .lt('group_expires_at', nowIso)
-        .then(async ({ data: staleQueues }: any) => {
-          if (!staleQueues || staleQueues.length === 0) return;
-          const staleQueueIds = staleQueues.map((q: any) => q.id);
-          const staleBookingIds = staleQueues.map((q: any) => q.booking_id);
-
-          await supabaseAdmin
-            .from('assignment_queue')
-            .update({ status: 'FAILED', updated_at: nowIso })
-            .in('id', staleQueueIds);
-
-          await supabaseAdmin
-            .from('bookings')
-            .update({ status: 'MANUAL_ASSIGNMENT_REQUIRED', updated_at: nowIso })
-            .in('id', staleBookingIds)
-            .eq('status', 'PENDING_ASSIGNMENT');
-
-          const { data: admins } = await supabaseAdmin
-            .from('users')
-            .select('id')
-            .eq('role', 'admin');
-
-          if (admins && admins.length > 0) {
-            const { dispatchBulkNotifications } = await import('@/lib/notification-dispatcher');
-            const adminUserIds = admins.map((a: any) => a.id);
-            for (const bId of staleBookingIds) {
-              await dispatchBulkNotifications({
-                userIds: adminUserIds,
-                type: 'MANUAL_ASSIGNMENT_CREATED',
-                title: 'Manual Assignment Alert',
-                body: `Captain auto-assignment expired for booking #${bId.substring(0, 8).toUpperCase()}. Manual assignment required.`,
-                data: { booking_id: bId }
-              }).catch(() => {});
-            }
-          }
-        })
-        .catch(err => {
-          console.error('[Worker Jobs] Error transitioning stale queues to manual assignment:', err);
-        });
+      // If cron is delayed, use the same locked advance path after the response.
+      after(async () => {
+        const { data } = await supabaseAdmin.from('assignment_queue').select('id')
+          .eq('status', 'BROADCASTING').lt('group_expires_at', nowIso).limit(5);
+        if (!data?.length) return;
+        const { advanceAssignment } = await import('@/lib/assignment-engine');
+        for (const row of data) await advanceAssignment(row.id);
+      });
 
       // D. Filter broadcasting bookings in memory:
       // - Must not be expired (2-minute window)
@@ -221,9 +185,10 @@ export async function GET(request: Request) {
       // In-progress, on the way, arrived, or instant jobs accepted for immediate fulfillment
       const { data: bookings, error: bookingsErr } = await supabaseAdmin
         .from('bookings')
-        .select('*, service_items(name), customer:users!bookings_customer_id_fkey(full_name)')
+        .select('*, service_items(name), customer:users!bookings_customer_id_fkey(full_name, phone)')
         .eq('worker_id', workerId)
-        .in('status', ['WORKER_ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS']);
+        .in('status', ['WORKER_ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS'])
+        .order('updated_at', { ascending: false });
 
       if (bookingsErr) throw bookingsErr;
 
@@ -237,6 +202,11 @@ export async function GET(request: Request) {
       });
 
       const jobs = activeBookings.map((b: any) => ({
+        address_line: b.address_line,
+        lat: b.lat,
+        lng: b.lng,
+        customer_name: b.customer?.full_name,
+        customer_phone: b.customer?.phone,
         id: b.id,
         booking_code: b.booking_code || `#BK${b.id.substring(0, 8).toUpperCase()}`,
         booking_type: b.booking_type || (b.scheduled_at ? 'SCHEDULED' : 'INSTANT'),

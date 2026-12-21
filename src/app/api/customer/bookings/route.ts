@@ -401,7 +401,7 @@ export async function POST(request: Request) {
         data: { booking_id: booking.id, is_scheduled: isScheduled }
       });
 
-      startAssignment(booking.id).catch(err => {
+      await startAssignment(booking.id).catch(err => {
         console.error('Assignment start failed:', err);
       });
     }

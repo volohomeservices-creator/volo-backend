@@ -14,7 +14,7 @@ export async function GET(
 
     const { data: booking, error } = await supabaseAdmin
       .from('bookings')
-      .select('*, service_items(*), customer:users!bookings_customer_id_fkey(*), assignment_queue(status, group_expires_at)')
+      .select('*, service_items(*), customer:users!bookings_customer_id_fkey(*), assignment_queue(status, group_expires_at, group_workers)')
       .eq('id', id)
       .single();
 
@@ -22,13 +22,22 @@ export async function GET(
       return NextResponse.json({ error: 'Job not found' }, { status: 404, headers: cacheHeaders });
     }
 
-    // Security: Check that the worker is allowed to view this job (either assigned, accepted, in progress, or unassigned broadcasted)
-    if (booking.worker_id !== null && booking.worker_id !== workerId) {
+    const queueData = Array.isArray(booking.assignment_queue) ? booking.assignment_queue[0] : booking.assignment_queue;
+    const assigned = booking.worker_id === workerId;
+    const offered = booking.worker_id === null &&
+      booking.status === 'PENDING_ASSIGNMENT' &&
+      queueData?.status === 'BROADCASTING' &&
+      Date.parse(queueData.group_expires_at) > Date.now() &&
+      Array.isArray(queueData.group_workers) &&
+      queueData.group_workers.some((entry: any) => entry?.worker_id === workerId);
+    if (!assigned && !offered) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403, headers: cacheHeaders });
     }
 
-    const queueData = Array.isArray(booking.assignment_queue) ? booking.assignment_queue[0] : (booking.assignment_queue as any);
-    const expiresAt = queueData?.group_expires_at || (booking.status === 'PENDING_ASSIGNMENT' ? new Date(new Date(booking.created_at).getTime() + 120000).toISOString() : null);
+    const expiresAt = offered ? queueData.group_expires_at :
+      booking.status === 'WORKER_ASSIGNED'
+        ? new Date(Date.parse(booking.updated_at || booking.created_at) + 120000).toISOString()
+        : null;
 
     return NextResponse.json({
       id: booking.id,

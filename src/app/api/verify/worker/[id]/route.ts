@@ -12,11 +12,11 @@ export async function GET(
     const { data: worker, error: workerErr } = await supabaseAdmin
       .from('workers')
       .select('*, users(*), worker_profiles(*)')
-      .or(`worker_id_code.eq.${id},id.eq.${id}`)
+      .eq(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id) ? 'id' : 'worker_id_code', id)
       .single();
 
     if (workerErr || !worker) {
-      return NextResponse.json({ error: 'Worker not found' }, { status: 404 });
+      return NextResponse.json({ error: 'Partner not found' }, { status: 404 });
     }
 
     // Resolve service category names

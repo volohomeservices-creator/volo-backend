@@ -18,7 +18,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'latitude and longitude are required' }, { status: 400 });
     }
 
+    if (body.capturedAt !== undefined &&
+        (body.capturedAt < Date.now() - 300000 || body.capturedAt > Date.now() + 30000)) {
+      return NextResponse.json({ error: 'A fresh GPS fix is required' }, { status: 400 });
+    }
     const result = await processWorkerLocationUpdate({
+      capturedAt: body.capturedAt,
       workerId,
       latitude: Number(latitude),
       longitude: Number(longitude),

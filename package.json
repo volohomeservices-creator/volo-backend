@@ -23,14 +23,14 @@
     "firebase": "^12.14.0",
     "firebase-admin": "^14.2.0",
     "jose": "^6.2.3",
-    "next": "16.2.9",
+    "next": "16.5.3",
     "nodemailer": "^10.6.8",
     "papaparse": "^5.5.3",
     "pg": "^8.21.0",
     "qrcode": "^1.5.4",
     "razorpay": "^2.9.6",
-    "react": "19.2.4",
-    "react-dom": "19.2.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "react-hook-form": "^7.78.0",
     "swr": "^2.4.1",
     "zod": "^4.4.3"
@@ -58,13 +58,13 @@
     "@types/react-dom": "^19",
     "autoprefixer": "^10.4.19",
     "eslint": "^9.0.0",
-    "eslint-config-next": "16.2.7",
+    "eslint-config-next": "16.5.3",
     "postcss": "^8.4.38",
     "tailwindcss": "^4.3.2",
     "typescript": "^5.0.0",
     "vitest": "^4.1.11"
   },
   "optionalDependencies": {
-    "@next/swc-wasm-nodejs": "16.2.9"
+    "@next/swc-wasm-nodejs": "16.5.3"
   }
 }

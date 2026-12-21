@@ -49,14 +49,16 @@ export async function PATCH(
       // Check if this booking was manually assigned to this worker
       if (booking.status === 'WORKER_ASSIGNED' && booking.worker_id === workerId) {
         // Transition booking status to WORKER_ACCEPTED
-        const { error: bookingUpdateErr } = await supabaseAdmin
+        const { data: claimed, error: bookingUpdateErr } = await supabaseAdmin
           .from('bookings')
           .update({
             status: 'WORKER_ACCEPTED',
             updated_at: new Date().toISOString()
           })
-          .eq('id', id);
+          .eq('id', id).eq('worker_id', workerId).eq('status', 'WORKER_ASSIGNED')
+          .select('id').maybeSingle();
 
+        if (!claimed && !bookingUpdateErr) return NextResponse.json({ error: 'JOB_ALREADY_TAKEN' }, { status: 409 });
         if (bookingUpdateErr) throw bookingUpdateErr;
 
         // Clean up or update the assignment queue if it exists for this booking
@@ -129,11 +131,11 @@ export async function PATCH(
       // Get queue record for this booking
       const { data: queue } = await supabaseAdmin
         .from('assignment_queue')
-        .select('id, all_notified_workers, status')
+        .select('id, group_workers, group_expires_at, status')
         .eq('booking_id', id)
         .single();
 
-      if (!queue || queue.status === 'ASSIGNED') {
+      if (!queue || queue.status !== 'BROADCASTING' || !(Date.parse(queue.group_expires_at) > Date.now())) {
         return NextResponse.json(
           { error: 'JOB_ALREADY_TAKEN' }, { status: 409 }
         );
@@ -141,7 +143,8 @@ export async function PATCH(
 
       // Verify this worker was actually notified for this job
       // (prevents workers accepting jobs they were never offered)
-      const wasNotified = queue.all_notified_workers?.includes(workerId);
+      const wasNotified = Array.isArray(queue.group_workers) &&
+        queue.group_workers.some((entry: any) => entry?.worker_id === workerId);
       if (!wasNotified) {
         return NextResponse.json(
           { error: 'NOT_IN_BROADCAST_GROUP' }, { status: 403 }

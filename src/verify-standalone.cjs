@@ -28,6 +28,7 @@ async function verify() {
     require('@next/env').loadEnvConfig(process.cwd());
     for (const route of ['health', 'auth/verify-firebase-token', 'worker/dashboard', 'worker/kyc', 'worker/alerts', 'worker/settlements']) {
       const mod = await require(path.join(temp, app, '.next/server/app/api', route, 'route.js'));
+      await mod.routeModule.ensureUserland();
       if (route.startsWith('worker/')) {
         const response = await mod.routeModule.userland.GET(new Request('http://localhost/api/' + route));
         assert.equal(response.status, 401, route + ' must reject signed-out requests with 401');

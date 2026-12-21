@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { validateBody } from '@/lib/zod-validator';
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-server';
 import { parseBookingIdentifier, getBookingSlug, getUuidRangeForShortId } from '@/lib/booking-slug';
@@ -61,49 +61,49 @@ export async function GET(
         .maybeSingle();
 
       const nowIso = new Date().toISOString();
-      const isQueueExpired = queue && (
-        queue.status === 'FAILED' ||
-        (queue.status === 'BROADCASTING' && queue.group_expires_at && queue.group_expires_at < nowIso)
-      );
+      if (queue?.status === 'BROADCASTING' && queue.group_expires_at < nowIso) {
+        after(async () => {
+          const { advanceAssignment } = await import('@/lib/assignment-engine');
+          await advanceAssignment(queue.id);
+        });
+      }
 
       const createdAtMs = new Date(booking.created_at).getTime();
       const elapsedMs = Date.now() - createdAtMs;
       const isTimeout = !queue && elapsedMs > 120000;
 
-      if (isQueueExpired || isTimeout) {
-        await supabaseAdmin
+      if (queue?.status === 'FAILED' || isTimeout) {
+        const { data: changed, error: transitionError } = await supabaseAdmin
           .from('bookings')
           .update({
             status: 'MANUAL_ASSIGNMENT_REQUIRED',
             updated_at: nowIso
           })
-          .eq('id', booking.id);
+          .eq('id', booking.id)
+          .eq('status', 'PENDING_ASSIGNMENT')
+          .is('worker_id', null)
+          .select('id').maybeSingle();
+        if (transitionError) throw transitionError;
+        if (changed) {
+          // Alert admins for manual assignment
+          const { data: admins } = await supabaseAdmin
+            .from('users')
+            .select('id')
+            .eq('role', 'admin');
 
-        if (queue && queue.status === 'BROADCASTING') {
-          await supabaseAdmin
-            .from('assignment_queue')
-            .update({ status: 'FAILED', updated_at: nowIso })
-            .eq('id', queue.id);
+          if (admins && admins.length > 0) {
+            const { dispatchBulkNotifications } = await import('@/lib/notification-dispatcher');
+            dispatchBulkNotifications({
+              userIds: admins.map((a: any) => a.id),
+              type: 'MANUAL_ASSIGNMENT_CREATED',
+              title: 'Manual Assignment Alert',
+              body: `No captain accepted booking #${booking.id.substring(0, 8).toUpperCase()} within the auto-assignment window. Manual assignment required.`,
+              data: { booking_id: booking.id }
+            }).catch((err) => console.error('Failed to notify admins of manual assignment:', err));
+          }
+
+          booking.status = 'MANUAL_ASSIGNMENT_REQUIRED';
         }
-
-        // Alert admins for manual assignment
-        const { data: admins } = await supabaseAdmin
-          .from('users')
-          .select('id')
-          .eq('role', 'admin');
-
-        if (admins && admins.length > 0) {
-          const { dispatchBulkNotifications } = await import('@/lib/notification-dispatcher');
-          dispatchBulkNotifications({
-            userIds: admins.map((a: any) => a.id),
-            type: 'MANUAL_ASSIGNMENT_CREATED',
-            title: 'Manual Assignment Alert',
-            body: `No captain accepted booking #${booking.id.substring(0, 8).toUpperCase()} within the auto-assignment window. Manual assignment required.`,
-            data: { booking_id: booking.id }
-          }).catch((err) => console.error('Failed to notify admins of manual assignment:', err));
-        }
-
-        booking.status = 'MANUAL_ASSIGNMENT_REQUIRED';
       }
     }
 

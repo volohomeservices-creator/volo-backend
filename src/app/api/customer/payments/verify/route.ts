@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     }
 
     if (!result.alreadyProcessed) {
-      startAssignment(result.bookingId).catch((err) => {
+      await startAssignment(result.bookingId).catch((err) => {
         console.error('Assignment start after payment verify failed:', err);
       });
       if (customerId) {

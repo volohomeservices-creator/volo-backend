@@ -587,6 +587,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Invalid document type' }, { status: 400 });
     }
 
+    if (typeof file_url !== 'string' || !file_url.startsWith(`worker_${workerId}/`) ||
+        !/^[a-z0-9_-]+\.webp$/i.test(file_url.split('/')[1]) || file_url.split('/').length !== 2) {
+      return NextResponse.json({ error: 'Invalid KYC document path' }, { status: 400 });
+    }
+
     // Upsert into worker_documents
     const { error: docUpsertErr } = await supabaseAdmin
       .from('worker_documents')

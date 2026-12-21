@@ -3,6 +3,7 @@ import { calculateBookingEta } from '../maps/eta-service';
 import { checkBookingGeofences } from '../maps/geofence-service';
 
 export interface LocationUpdatePayload {
+  capturedAt?: number;
   workerId: string;
   latitude: number;
   longitude: number;
@@ -37,7 +38,7 @@ export async function processWorkerLocationUpdate(payload: LocationUpdatePayload
       return { success: false };
     }
 
-    const now = new Date().toISOString();
+    const now = new Date(Math.min(payload.capturedAt ?? Date.now(), Date.now())).toISOString();
 
     // 3. Upsert into worker_live_locations (source of truth)
     const { error: liveErr } = await supabaseAdmin

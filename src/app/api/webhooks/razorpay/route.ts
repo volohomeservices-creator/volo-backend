@@ -73,7 +73,7 @@ export async function POST(request: Request) {
           return NextResponse.json({ error: 'Database transaction failed' }, { status: 500 });
         }
 
-        startAssignment(updatedPayment.booking_id).catch((err) => {
+        await startAssignment(updatedPayment.booking_id).catch((err) => {
           console.error('Assignment start after Razorpay capture failed:', err);
         });
 
