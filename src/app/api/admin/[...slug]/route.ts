@@ -1962,11 +1962,15 @@ export async function POST(
 
       const { data: currentBooking } = await supabaseAdmin
         .from('bookings')
-        .select('worker_id, customer_id')
+        .select('worker_id, customer_id, status')
         .eq('id', booking_id)
         .single();
 
-      const old_worker_id = currentBooking?.worker_id;
+      if (!currentBooking) {
+        return NextResponse.json({ error: 'Booking not found' }, { status: 404 });
+      }
+
+      const old_worker_id = currentBooking.worker_id;
 
       // Execute row-locked Postgres Transaction RPC
       const supabaseAdminAny: any = supabaseAdmin;
@@ -1980,7 +1984,69 @@ export async function POST(
       );
 
       if (reassignErr || !reassignResult) {
-        return NextResponse.json({ error: 'Reassignment failed' }, { status: 500 });
+        const errMsg = reassignErr?.message || '';
+        if (errMsg.includes('WORKER_NOT_AVAILABLE')) {
+          return NextResponse.json(
+            { error: 'Selected partner must be ONLINE and KYC APPROVED to be assigned.' },
+            { status: 400 }
+          );
+        }
+
+        // Fallback for bookings in MANUAL_ASSIGNMENT_REQUIRED / BROADCASTING / PENDING
+        // when the older DB RPC rejects those statuses
+        const allowedStatuses = [
+          'PENDING',
+          'PENDING_ASSIGNMENT',
+          'BROADCASTING',
+          'MANUAL_ASSIGNMENT_REQUIRED',
+          'WORKER_ASSIGNED',
+          'WORKER_ACCEPTED',
+          'IN_PROGRESS'
+        ];
+        if (!allowedStatuses.includes(currentBooking.status)) {
+          return NextResponse.json(
+            { error: `Booking in status ${currentBooking.status} cannot be reassigned.` },
+            { status: 400 }
+          );
+        }
+
+        const { data: targetWorker } = await supabaseAdmin
+          .from('workers')
+          .select('id, status, kyc_status')
+          .eq('id', new_worker_id)
+          .maybeSingle();
+
+        if (!targetWorker) {
+          return NextResponse.json({ error: 'Selected partner not found' }, { status: 404 });
+        }
+        if (targetWorker.status !== 'ONLINE' || targetWorker.kyc_status !== 'APPROVED') {
+          return NextResponse.json(
+            { error: 'Selected partner must be ONLINE and KYC APPROVED to be assigned.' },
+            { status: 400 }
+          );
+        }
+
+        const nowIso = new Date().toISOString();
+        if (old_worker_id && old_worker_id !== new_worker_id) {
+          await supabaseAdmin
+            .from('workers')
+            .update({ status: 'ONLINE', updated_at: nowIso })
+            .eq('id', old_worker_id);
+        }
+
+        const { error: updBookingErr } = await supabaseAdmin
+          .from('bookings')
+          .update({ worker_id: new_worker_id, status: 'WORKER_ASSIGNED', updated_at: nowIso })
+          .eq('id', booking_id);
+
+        if (updBookingErr) {
+          return NextResponse.json({ error: updBookingErr.message || 'Reassignment failed' }, { status: 500 });
+        }
+
+        await supabaseAdmin
+          .from('workers')
+          .update({ status: 'ON_JOB', updated_at: nowIso })
+          .eq('id', new_worker_id);
       }
 
       // Send notifications
