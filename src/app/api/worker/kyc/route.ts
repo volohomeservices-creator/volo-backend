@@ -198,6 +198,10 @@ export async function POST(request: Request) {
     // Run bucket initialization checks
     await ensureBucketsExist();
 
+    const { data: body, errorResponse } = await validateBody(request, z.any());
+    if (errorResponse) return errorResponse;
+    const { document_type, file_url, file_size, mime_type, bankDetails } = body;
+
     // Fetch overall kyc status
     const { data: kycState } = await supabaseAdmin
       .from('worker_kyc')
@@ -205,16 +209,23 @@ export async function POST(request: Request) {
       .eq('worker_id', workerId)
       .single();
 
-    if (kycState?.overall_status === 'APPROVED') {
-      return NextResponse.json(
-        { error: 'KYC application is already approved and locked.' },
-        { status: 400 }
-      );
-    }
+    const isAlreadyApproved = kycState?.overall_status === 'APPROVED';
 
-    const { data: body, errorResponse } = await validateBody(request, z.any());
-    if (errorResponse) return errorResponse;
-    const { document_type, file_url, file_size, mime_type, bankDetails } = body;
+    if (isAlreadyApproved && document_type) {
+      const { data: existingDoc } = await supabaseAdmin
+        .from('worker_documents')
+        .select('status')
+        .eq('worker_id', workerId)
+        .eq('document_type', document_type)
+        .maybeSingle();
+
+      if (existingDoc?.status === 'APPROVED') {
+        return NextResponse.json(
+          { error: 'This document is already approved and locked.' },
+          { status: 400 }
+        );
+      }
+    }
 
     // 1. Handle Bank & Personal Details Upload if sent
     if (bankDetails) {
@@ -493,6 +504,27 @@ export async function POST(request: Request) {
         }
       }
 
+      if (isAlreadyApproved) {
+        return NextResponse.json({ success: true, message: 'Profile and bank details updated.' });
+      }
+
+      // Verify mandatory identity documents exist before marking KYC as submitted
+      const { data: uploadedDocs } = await supabaseAdmin
+        .from('worker_documents')
+        .select('document_type')
+        .eq('worker_id', workerId);
+      const uploadedSet = new Set((uploadedDocs || []).map((d: any) => d.document_type));
+      const mandatoryDocs = ['AADHAAR_FRONT', 'AADHAAR_BACK', 'PAN_CARD', 'SELFIE_VERIFICATION'];
+      const hasMandatoryDocs = mandatoryDocs.every((t) => uploadedSet.has(t));
+
+      if (!hasMandatoryDocs) {
+        return NextResponse.json({
+          success: true,
+          submitted: false,
+          message: 'Details saved. Please upload Aadhaar Front, Aadhaar Back, PAN Card, and Live Selfie to submit KYC for review.'
+        });
+      }
+
       // Update overall kyc status to PENDING on submission
       await supabaseAdmin
         .from('worker_kyc')
@@ -669,7 +701,7 @@ export async function POST(request: Request) {
       return uploadedTypes.includes(type) || type === document_type;
     });
 
-    if (hasAllDocs) {
+    if (hasAllDocs && !isAlreadyApproved) {
       kycStatusUpdate.overall_status = 'PENDING';
       kycStatusUpdate.submitted_at = new Date().toISOString();
       // Reset remarks on resubmission
