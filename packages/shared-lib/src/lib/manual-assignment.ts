@@ -68,31 +68,6 @@ export async function createManualAssignmentOffer(
     .eq('booking_id', bookingId)
     .eq('status', 'ASSIGNED');
 
-  if (activeOffers && activeOffers.length > 0) {
-    for (const activeOffer of activeOffers) {
-      await supabaseAdmin
-        .from('manual_assignment_history')
-        .update({ status: 'REASSIGNED', updated_at: new Date().toISOString() })
-        .eq('id', activeOffer.id);
-
-      await dispatchNotification({
-        userId: activeOffer.worker_id,
-        type: 'MANUAL_ASSIGNMENT_REASSIGNED',
-        title: 'Offer Reassigned',
-        body: 'A direct job offer sent to you has been reassigned to another provider.',
-        data: { booking_id: bookingId, offer_id: activeOffer.id }
-      });
-
-      await logAuditAction({
-        admin_id: adminId,
-        action: AuditAction.MANUAL_ASSIGNMENT_REASSIGNED,
-        target_type: 'booking',
-        target_id: bookingId,
-        metadata: { offer_id: activeOffer.id, worker_id: activeOffer.worker_id }
-      });
-    }
-  }
-
   // 4. Create new manual assignment offer (expires in 30 minutes)
   const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
 
@@ -111,7 +86,27 @@ export async function createManualAssignmentOffer(
 
   if (insertErr || !offer) {
     console.error('[Manual Assignment] Offer insertion failed:', insertErr);
-    throw new Error('Failed to create manual assignment offer');
+    throw new Error(insertErr?.message?.startsWith('Partner unavailable') ? insertErr.message : 'Failed to create manual assignment offer');
+  }
+
+  if (activeOffers && activeOffers.length > 0) {
+    for (const activeOffer of activeOffers) {
+      await dispatchNotification({
+        userId: activeOffer.worker_id,
+        type: 'MANUAL_ASSIGNMENT_REASSIGNED',
+        title: 'Offer Reassigned',
+        body: 'A direct job offer sent to you has been reassigned to another provider.',
+        data: { booking_id: bookingId, offer_id: activeOffer.id }
+      });
+
+      await logAuditAction({
+        admin_id: adminId,
+        action: AuditAction.MANUAL_ASSIGNMENT_REASSIGNED,
+        target_type: 'booking',
+        target_id: bookingId,
+        metadata: { offer_id: activeOffer.id, worker_id: activeOffer.worker_id }
+      });
+    }
   }
 
   // 5. Create Notification for Worker
@@ -167,7 +162,7 @@ export async function acceptManualAssignmentOffer(
     await supabaseAdmin
       .from('manual_assignment_history')
       .update({ status: 'EXPIRED', updated_at: new Date().toISOString() })
-      .eq('id', offerId);
+      .eq('id', offerId).eq('status', 'ASSIGNED');
     throw new Error('Offer has expired');
   }
 
@@ -225,35 +220,12 @@ export async function acceptManualAssignmentOffer(
     throw new Error('Booking is already assigned to a worker');
   }
 
-  // 4. Call auto_accept_booking RPC directly (FOR UPDATE lock) (Update 1)
-  const { data: accepted, error: acceptErr } = await supabaseAdmin.rpc(
-    'auto_accept_booking',
-    {
-      p_booking_id: bookingId,
-      p_worker_id: workerId
-    }
-  );
-
-  if (acceptErr || !accepted) {
-    console.error('[Manual Assignment] auto_accept_booking RPC failed:', acceptErr?.message);
-    return false;
-  }
-
-  // 5. Update Manual Assignment History Status = ACCEPTED
-  await supabaseAdmin
-    .from('manual_assignment_history')
-    .update({ status: 'ACCEPTED', updated_at: new Date().toISOString() })
-    .eq('id', offerId);
-
-  // 6. Update Queue Status = ASSIGNED
-  await supabaseAdmin
-    .from('assignment_queue')
-    .update({
-      status: 'ASSIGNED',
-      assigned_at: new Date().toISOString(),
-      updated_at: new Date().toISOString()
-    })
-    .eq('booking_id', bookingId);
+  // Lock and verify this exact offer, partner and booking in one transaction.
+  const { data: accepted, error: acceptErr } = await supabaseAdmin.rpc('claim_dispatch', {
+    bid: bookingId, wid: workerId, offer: offerId
+  });
+  if (acceptErr) throw acceptErr;
+  if (!accepted) return false;
 
   // 7. Create notification for Customer and Admins
   await Promise.all([
@@ -314,10 +286,13 @@ export async function rejectManualAssignmentOffer(
   const bookingId = offer.booking_id;
 
   // 2. Update Manual Assignment History Status = REJECTED
-  await supabaseAdmin
+  const { data: rejected } = await supabaseAdmin
     .from('manual_assignment_history')
     .update({ status: 'REJECTED', updated_at: new Date().toISOString() })
-    .eq('id', offerId);
+    .eq('id', offerId)
+    .eq('status', 'ASSIGNED')
+    .select('id').single();
+  if (!rejected) throw new Error('Offer no longer available');
 
   // 3. Create rejection record in worker_job_rejections
   await supabaseAdmin

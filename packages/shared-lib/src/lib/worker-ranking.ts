@@ -29,7 +29,7 @@ export async function getManualAssignmentCandidates(bookingId: string): Promise<
     const radiusKm = radiusData ? parseFloat(radiusData.value) : 25;
 
     // 3. Find nearby eligible workers using RPC
-    let { data: nearbyWorkers, error: rpcErr } = await supabaseAdmin.rpc(
+    const { data: nearbyWorkers, error: rpcErr } = await supabaseAdmin.rpc(
       'find_nearby_eligible_workers',
       {
         p_lat: booking.lat,
@@ -44,27 +44,6 @@ export async function getManualAssignmentCandidates(bookingId: string): Promise<
 
     if (rpcErr) {
       console.error(`[Ranking Engine] Error calling find_nearby_eligible_workers for booking ${bookingId}:`, rpcErr);
-    }
-
-    // If no workers match the specific category, fall back to any category workers nearby
-    if ((rpcErr || !nearbyWorkers || nearbyWorkers.length === 0) && categoryId) {
-      console.log(`[Ranking Engine] No specific category workers found near booking ${bookingId}. Falling back to any category...`);
-      const fallbackResult = await supabaseAdmin.rpc(
-        'find_nearby_eligible_workers',
-        {
-          p_lat: booking.lat,
-          p_lng: booking.lng,
-          p_radius_km: radiusKm,
-          p_service_category_id: null,
-          p_booking_id: bookingId,
-          p_payment_mode: 'ONLINE' // Manual assignment overrides COD wallet balance check
-        }
-      );
-      if (fallbackResult.error) {
-        console.error(`[Ranking Engine] Fallback find_nearby_eligible_workers error:`, fallbackResult.error);
-      } else if (fallbackResult.data) {
-        nearbyWorkers = fallbackResult.data;
-      }
     }
 
     if (!nearbyWorkers || nearbyWorkers.length === 0) {

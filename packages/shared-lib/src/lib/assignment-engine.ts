@@ -106,7 +106,7 @@ export async function startAssignment(bookingId: string): Promise<string> {
         status: 'MANUAL_ASSIGNMENT_REQUIRED',
         updated_at: new Date().toISOString()
       })
-      .eq('id', bookingId);
+      .eq('id', bookingId).eq('status', 'PENDING_ASSIGNMENT');
 
     // Notify admins
     const { data: admins } = await supabaseAdmin
@@ -276,12 +276,13 @@ export async function advanceAssignment(queueId: string): Promise<string> {
     return 'BOOKING_NOT_FOUND';
   }
 
+  if (booking.status === 'MANUAL_ASSIGNMENT_REQUIRED') return 'MANUAL_REQUIRED';
   if (booking.status !== 'PENDING_ASSIGNMENT') {
     console.log(`[Assignment Engine] Booking ${queue.booking_id} status is ${booking.status}. Marking queue ASSIGNED.`);
     await supabaseAdmin
       .from('assignment_queue')
       .update({ status: 'ASSIGNED', assigned_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-      .eq('id', queueId);
+      .eq('id', queueId).eq('status', 'PROCESSING');
     return 'ALREADY_ASSIGNED';
   }
 
@@ -335,7 +336,7 @@ export async function advanceAssignment(queueId: string): Promise<string> {
       const newAllNotified = [...(queue.all_notified_workers || []), ...checkGroupWorkers.map(w => w.worker_id)];
       const expiresAt = new Date(Date.now() + 120000).toISOString(); // 2m (120s)
 
-      await supabaseAdmin
+      const { data: advanced } = await supabaseAdmin
         .from('assignment_queue')
         .update({
           current_group: checkGroup,
@@ -346,7 +347,8 @@ export async function advanceAssignment(queueId: string): Promise<string> {
           group_expires_at: expiresAt,
           updated_at: new Date().toISOString()
         })
-        .eq('id', queueId);
+        .eq('id', queueId).eq('status', 'PROCESSING').select('id').maybeSingle();
+      if (!advanced) return 'NOT_BROADCASTING';
 
       await broadcastToGroup(queue.booking_id, checkGroupWorkers);
       return 'ADVANCED';
@@ -362,7 +364,7 @@ export async function advanceAssignment(queueId: string): Promise<string> {
       status: 'FAILED',
       updated_at: new Date().toISOString()
     })
-    .eq('id', queueId);
+    .eq('id', queueId).eq('status', 'PROCESSING');
 
   await supabaseAdmin
     .from('bookings')
@@ -370,7 +372,7 @@ export async function advanceAssignment(queueId: string): Promise<string> {
       status: 'MANUAL_ASSIGNMENT_REQUIRED',
       updated_at: new Date().toISOString()
     })
-    .eq('id', queue.booking_id);
+    .eq('id', queue.booking_id).eq('status', 'PENDING_ASSIGNMENT');
 
   // Notify admins
   const { data: admins } = await supabaseAdmin
