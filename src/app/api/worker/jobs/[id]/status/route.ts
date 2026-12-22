@@ -59,6 +59,9 @@ export async function PATCH(
           .select('id').maybeSingle();
 
         if (!claimed && !bookingUpdateErr) return NextResponse.json({ error: 'JOB_ALREADY_TAKEN' }, { status: 409 });
+        if (bookingUpdateErr?.message === 'Partner wallet below COD minimum') {
+          return NextResponse.json({ error: bookingUpdateErr.message }, { status: 409 });
+        }
         if (bookingUpdateErr) throw bookingUpdateErr;
 
         // Clean up or update the assignment queue if it exists for this booking
@@ -225,12 +228,19 @@ export async function PATCH(
       updateData.completed_at = new Date().toISOString();
     }
 
-    const { error: bookingUpdateErr } = await supabaseAdmin
+    const { data: changed, error: bookingUpdateErr } = await supabaseAdmin
       .from('bookings')
       .update(updateData)
-      .eq('id', id);
+      .eq('id', id)
+      .eq('worker_id', workerId)
+      .eq('status', currentStatus)
+      .select('id')
+      .maybeSingle();
 
     if (bookingUpdateErr) throw bookingUpdateErr;
+    if (!changed) {
+      return NextResponse.json({ error: 'Job status changed. Refresh and try again.' }, { status: 409 });
+    }
 
     // Save job verification image
     if (status === 'COMPLETED' && imageUrl) {

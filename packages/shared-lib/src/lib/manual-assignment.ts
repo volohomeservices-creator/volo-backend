@@ -155,6 +155,7 @@ export async function createManualAssignmentOffer(
     data: {
       booking_id: bookingId,
       offer_id: offer.id,
+      expires_at: expiresAt,
       role: 'worker',
       service_name: manualServiceName,
       booking_time: manualTimeLabel,

@@ -78,7 +78,7 @@ export async function POST(request: Request) {
         execution_lock_until: null,
         updated_at: new Date().toISOString()
       })
-      .eq('id', payoutId)
+      .eq('id', payoutId).eq('status', 'FAILED')
       .select()
       .single();
 

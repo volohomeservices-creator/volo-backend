@@ -164,7 +164,7 @@ export async function startAssignment(bookingId: string): Promise<string> {
   }
 
   // 7. Broadcast to Group 1
-  await broadcastToGroup(bookingId, group1);
+  await broadcastToGroup(bookingId, group1, expiresAt);
 
   // 8. Log Audit
   await logAuditAction({
@@ -188,7 +188,8 @@ export async function startAssignment(bookingId: string): Promise<string> {
  */
 export async function broadcastToGroup(
   bookingId: string,
-  workers: AssignmentQueueWorker[]
+  workers: AssignmentQueueWorker[],
+  expiresAt = new Date(Date.now() + 120000).toISOString()
 ): Promise<void> {
   if (workers.length === 0) return;
 
@@ -248,6 +249,7 @@ export async function broadcastToGroup(
     body,
     data: {
       booking_id: bookingId,
+      expires_at: expiresAt,
       role: 'worker',
       service_name: serviceName,
       booking_time: timeLabel,
@@ -402,7 +404,7 @@ export async function advanceAssignment(queueId: string): Promise<string> {
         .eq('id', queueId).eq('status', 'PROCESSING').select('id').maybeSingle();
       if (!advanced) return 'NOT_BROADCASTING';
 
-      await broadcastToGroup(queue.booking_id, checkGroupWorkers);
+      await broadcastToGroup(queue.booking_id, checkGroupWorkers, expiresAt);
       return 'ADVANCED';
     }
   }

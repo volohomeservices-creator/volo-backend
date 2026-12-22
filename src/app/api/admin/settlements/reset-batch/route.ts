@@ -12,8 +12,8 @@ export async function POST(request: Request) {
     const { batchId } = await request.json();
     if (!batchId) return NextResponse.json({ error: 'batchId is required' }, { status: 400 });
 
-    // Reset failed/processing payouts in this batch to READY_FOR_PAYOUT
-    await supabaseAdmin
+    // Reset failed payouts in this batch to READY_FOR_PAYOUT
+    const { data: reset, error: resetError } = await supabaseAdmin
       .from('payouts')
       .update({
         status: 'READY_FOR_PAYOUT',
@@ -23,7 +23,11 @@ export async function POST(request: Request) {
         updated_at: new Date().toISOString()
       })
       .eq('settlement_batch_id', batchId)
-      .neq('status', 'PAID');
+      .eq('status', 'FAILED').select('id');
+    if (resetError) throw resetError;
+    if (!reset?.length) {
+      return NextResponse.json({ error: 'No failed payouts to reset' }, { status: 409 });
+    }
 
     // Update batch to READY_FOR_PAYOUT
     await supabaseAdmin

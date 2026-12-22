@@ -65,6 +65,7 @@ export class PayoutService {
         .select('id')
         .single();
 
+      if (insertErr && insertErr.code !== '23505') throw insertErr;
       if (!insertErr && payout) {
         createdCount++;
         await logAuditAction({
@@ -99,7 +100,7 @@ export class PayoutService {
     const isLive = process.env.CASHFREE_LIVE_PAYOUTS_ENABLED === 'true';
     const { data: payouts, error: fetchErr } = await supabaseAdmin
       .from('payouts')
-      .select('id, worker_id, amount, settlement_ledger_id, status, retry_count, provider_reference')
+      .select('id, worker_id, amount, settlement_ledger_id, status, retry_count, provider_reference, updated_at')
       .eq('settlement_batch_id', batchId);
 
     if (fetchErr) throw fetchErr;
@@ -111,11 +112,11 @@ export class PayoutService {
     );
 
     // If no actionable payouts found, automatically attempt queueing from batch ledger
-    if (!actionablePayouts || actionablePayouts.length === 0) {
+    if (!payouts?.length) {
       await this.queuePayoutsForBatch(batchId, adminId);
       const { data: requeued } = await supabaseAdmin
         .from('payouts')
-        .select('id, worker_id, amount, settlement_ledger_id, status, retry_count, provider_reference')
+        .select('id, worker_id, amount, settlement_ledger_id, status, retry_count, provider_reference, updated_at')
         .eq('settlement_batch_id', batchId)
         .in('status', [PayoutStatus.READY_FOR_PAYOUT, PayoutStatus.QUEUED, PayoutStatus.PENDING]);
       actionablePayouts = requeued || [];
@@ -135,26 +136,37 @@ export class PayoutService {
     const providerName = process.env.CASHFREE_CLIENT_ID ? 'CASHFREE' : 'RAZORPAY_ROUTE';
 
     for (const payout of actionablePayouts) {
+      let claimed = false;
+      let acceptedReference: string | undefined;
+      const lockUntil = new Date(Date.now() + 5 * 60 * 1000).toISOString();
       try {
         // Concurrency Guard: Optimistically lock this payout for 5 minutes
         const now = new Date();
-        const lockUntil = new Date(now.getTime() + 5 * 60 * 1000).toISOString();
+
         const { data: locked, error: lockErr } = await supabaseAdmin
           .from('payouts')
           .update({ 
             execution_lock_until: lockUntil,
+            retry_count: (payout.retry_count || 0) + 1,
+            // A simulated payout must stop qualifying for live execution once claimed.
+            provider_reference: null,
             status: PayoutStatus.PROCESSING,
             updated_at: now.toISOString() 
           })
           .eq('id', payout.id)
+          .eq('status', payout.status)
+          .eq('updated_at', payout.updated_at)
+          .or(`execution_lock_until.is.null,execution_lock_until.lt.${now.toISOString()}`)
           .select('id')
-          .single();
+          .maybeSingle();
 
-        if (lockErr || !locked) {
+        if (lockErr) throw lockErr;
+        if (!locked) {
           console.warn(`[PayoutService] Payout ${payout.id} is already locked or being processed. Skipping.`);
           continue;
         }
 
+        claimed = true;
         let { data: bankAccount } = await supabaseAdmin
           .from('worker_bank_accounts')
           .select('*')
@@ -214,16 +226,17 @@ export class PayoutService {
         const transferResult = await this.getProvider().createPayout(
           fundAccountId, 
           Number(payout.amount), 
-          payout.id, 
+          providerName === 'CASHFREE' ? `${payout.id}_${(payout.retry_count || 0) + 1}` : payout.id,
           bankAccountWithContact,
           preferredMode
         );
+        acceptedReference = transferResult.providerPayoutId;
         const isSuccess = transferResult.status === 'processed';
         const isFailed = transferResult.status === 'failed' || transferResult.status === 'rejected';
         const finalStatus = isSuccess ? PayoutStatus.PAID : isFailed ? PayoutStatus.FAILED : PayoutStatus.PROCESSING;
         const recordedMode = (preferredMode === 'banktransfer' || !bankAccount?.upi_id) ? 'banktransfer' : 'upi';
 
-        await supabaseAdmin
+        const { data: saved, error: saveError } = await supabaseAdmin
           .from('payouts')
           .update({
             provider: providerName,
@@ -237,7 +250,12 @@ export class PayoutService {
             execution_lock_until: null,
             updated_at: new Date().toISOString()
           })
-          .eq('id', payout.id);
+          .eq('id', payout.id)
+          .eq('status', PayoutStatus.PROCESSING)
+          .eq('execution_lock_until', lockUntil)
+          .select('id').maybeSingle();
+        if (saveError || !saved) throw saveError || new Error('Payout state changed');
+        claimed = false;
 
         await supabaseAdmin
           .from('payout_attempts')
@@ -275,18 +293,23 @@ export class PayoutService {
         console.error(`[PayoutService] Error processing payout ${payout.id}:`, err);
         failedCount++;
 
-        const isUncertain = err.isUncertain === true;
+        // A failed notification or audit must never reopen a completed transfer.
+        if (!claimed) continue;
+        const isUncertain = !!acceptedReference || err.isUncertain === true;
         const targetStatus = isUncertain ? PayoutStatus.PROCESSING : PayoutStatus.FAILED;
 
         await supabaseAdmin
           .from('payouts')
           .update({
             status: targetStatus,
+            provider_reference: acceptedReference || (isUncertain ? err.transferId : null) || null,
             failure_reason: err.message,
             execution_lock_until: null,
             updated_at: new Date().toISOString()
           })
-          .eq('id', payout.id);
+          .eq('id', payout.id)
+          .eq('status', PayoutStatus.PROCESSING)
+          .eq('execution_lock_until', lockUntil);
 
         await supabaseAdmin
           .from('payout_attempts')
@@ -351,8 +374,9 @@ export class PayoutService {
     // 1. Fetch non-terminal or unconfirmed payouts: PROCESSING, QUEUED, or FAILED
     const { data: pendingPayouts } = await supabaseAdmin
       .from('payouts')
-      .select('id, provider, provider_reference, settlement_ledger_id, worker_id, amount, status')
-      .in('status', [PayoutStatus.PROCESSING, PayoutStatus.QUEUED, PayoutStatus.FAILED]);
+      .select('id, provider, provider_reference, settlement_ledger_id, worker_id, amount, status, updated_at')
+      .in('status', [PayoutStatus.PROCESSING, PayoutStatus.QUEUED, PayoutStatus.FAILED])
+      .is('execution_lock_until', null);
 
     if (!pendingPayouts || pendingPayouts.length === 0) {
       return { success: true, reconciledCount: 0, message: 'No pending payouts to reconcile.' };
@@ -383,7 +407,7 @@ export class PayoutService {
 
         const statusResult = await this.getProvider().fetchPayoutStatus(reference);
         if (statusResult.status === 'processed') {
-          await supabaseAdmin
+          const { data: reconciled } = await supabaseAdmin
             .from('payouts')
             .update({
               status: PayoutStatus.PAID,
@@ -393,7 +417,12 @@ export class PayoutService {
               processed_at: new Date().toISOString(),
               updated_at: new Date().toISOString()
             })
-            .eq('id', p.id);
+            .eq('id', p.id)
+            .eq('status', p.status)
+            .eq('updated_at', p.updated_at)
+            .is('execution_lock_until', null)
+            .select('id').maybeSingle();
+          if (!reconciled) continue;
 
           if (p.settlement_ledger_id) {
             await supabaseAdmin
@@ -416,7 +445,7 @@ export class PayoutService {
 
           reconciledCount++;
         } else if (statusResult.status === 'failed' || statusResult.status === 'reversed') {
-          await supabaseAdmin
+          const { data: reconciled } = await supabaseAdmin
             .from('payouts')
             .update({
               status: PayoutStatus.FAILED,
@@ -425,7 +454,12 @@ export class PayoutService {
               failure_reason: statusResult.failureReason || 'Transfer rejected by provider',
               updated_at: new Date().toISOString()
             })
-            .eq('id', p.id);
+            .eq('id', p.id)
+            .eq('status', p.status)
+            .eq('updated_at', p.updated_at)
+            .is('execution_lock_until', null)
+            .select('id').maybeSingle();
+          if (!reconciled) continue;
 
           if (p.settlement_ledger_id) {
             await supabaseAdmin

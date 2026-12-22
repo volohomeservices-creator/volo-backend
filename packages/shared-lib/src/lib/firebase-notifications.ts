@@ -40,7 +40,7 @@ export async function sendPushNotification({ userId, title, body, data }: PushNo
     const tokens = devices.map(d => d.device_token);
 
     const notifType = String(data?.type || '').toUpperCase();
-    const isUrgentJobAlert = ['BOOKING_REQUEST', 'JOB_OFFER', 'MANUAL_ASSIGNMENT', 'URGENT_JOB'].some((k) =>
+    const isUrgentJobAlert = ['BOOKING_REQUEST', 'JOB_OFFER', 'MANUAL_ASSIGNMENT_CREATED', 'URGENT_JOB'].some((k) =>
       notifType.includes(k)
     );
     const channelId = isUrgentJobAlert ? 'volo_urgent_alarm_v2' : 'volo_general_notifications';
@@ -156,7 +156,7 @@ export async function sendBulkNotifications({ userIds, title, body, data }: Bulk
     const tokens = devices.map(d => d.device_token);
 
     const notifType = String(data?.type || '').toUpperCase();
-    const isUrgentJobAlert = ['BOOKING_REQUEST', 'JOB_OFFER', 'MANUAL_ASSIGNMENT', 'URGENT_JOB'].some((k) =>
+    const isUrgentJobAlert = ['BOOKING_REQUEST', 'JOB_OFFER', 'MANUAL_ASSIGNMENT_CREATED', 'URGENT_JOB'].some((k) =>
       notifType.includes(k)
     );
     const channelId = isUrgentJobAlert ? 'volo_urgent_alarm_v2' : 'volo_general_notifications';

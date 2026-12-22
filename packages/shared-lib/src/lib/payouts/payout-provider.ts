@@ -102,7 +102,9 @@ export class RazorpayRoutePayoutProvider implements PayoutProvider {
       };
     } catch (err: any) {
       console.error('[Razorpay Route] Transfer failed:', err);
-      throw new Error(`Razorpay Route transfer failed: ${err.error?.description || err.message}`);
+      throw Object.assign(new Error(`Razorpay Route transfer failed: ${err.error?.description || err.message}`), {
+        isUncertain: !err.statusCode || err.statusCode >= 500 || [408, 409].includes(err.statusCode),
+      });
     }
   }
 

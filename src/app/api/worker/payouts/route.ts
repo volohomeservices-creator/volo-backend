@@ -24,6 +24,9 @@ export async function GET(request: Request) {
       payouts: payouts || []
     });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error?.status === 401 || error?.status === 403) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    return NextResponse.json({ error: 'Unable to load payouts' }, { status: 500 });
   }
 }

@@ -1,4 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
+
+vi.mock('server-only', () => ({}));
+
 import { DefaultPayoutProvider, RazorpayRoutePayoutProvider } from '../payouts/payout-provider';
 
 describe('Razorpay Route Payout Provider', () => {

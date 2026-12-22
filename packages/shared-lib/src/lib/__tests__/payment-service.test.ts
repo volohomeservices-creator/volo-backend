@@ -31,11 +31,17 @@ vi.mock('../audit', () => {
   };
 });
 
-vi.mock('./razorpay-payment-provider', () => {
+vi.mock('../razorpay-payment-provider', () => {
   return {
     paymentProvider: {
-      createOrder: vi.fn().mockResolvedValue({ id: 'ord_mock_123' })
+      createOrder: vi.fn().mockResolvedValue({ id: 'ord_mock_123', amount: 10000, currency: 'INR' })
     }
+  };
+});
+
+vi.mock('../referral-service', () => {
+  return {
+    processBookingCompletionReferrals: vi.fn().mockResolvedValue(true)
   };
 });
 
@@ -58,6 +64,7 @@ describe('payment-service', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockChain._resolvedValue = undefined;
+    process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID = 'rzp_test_mock';
   });
 
   describe('createOnlinePayment', () => {

@@ -84,6 +84,8 @@ export async function deductCommission(
     return { success: false, error: error.message };
   }
 
+  if (data?.already_deducted) return { success: true };
+
   await logAuditAction({
     admin_id: workerId,
     action: AuditAction.COMMISSION_DEDUCTED,

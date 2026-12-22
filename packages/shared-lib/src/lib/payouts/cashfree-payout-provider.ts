@@ -266,7 +266,7 @@ export class CashfreePayoutProvider implements PayoutProvider {
       throw new ProviderNotConfiguredError('CASHFREE');
     }
 
-    const transferId = `trf_${referenceId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 16)}_${Date.now().toString().slice(-6)}`;
+    const transferId = `trf_${referenceId.replace(/[^a-zA-Z0-9_]/g, '')}`;
     const formattedAmount = Number(amount).toFixed(2);
 
     // Extract & decrypt recipient bank details
@@ -395,7 +395,10 @@ export class CashfreePayoutProvider implements PayoutProvider {
     if (!response.ok || !data) {
       const msg = data?.message || data?.status_description || `Cashfree transfer request failed with HTTP ${response.status}`;
       console.error(`[Cashfree Payouts] Transfer rejected:`, msg);
-      throw new Error(`Cashfree Transfer Error: ${msg}`);
+      throw Object.assign(new Error(`Cashfree Transfer Error: ${msg}`), {
+        isUncertain: !data || response.status >= 500 || [408, 409].includes(response.status),
+        transferId,
+      });
     }
 
     if (data.status === 'ERROR') {

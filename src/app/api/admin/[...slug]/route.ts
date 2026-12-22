@@ -1570,7 +1570,7 @@ export async function POST(
         const batchId = body?.batchId;
         if (!batchId) return NextResponse.json({ error: 'batchId is required' }, { status: 400 });
 
-        await supabaseAdmin
+        const { data: reset, error: resetError } = await supabaseAdmin
           .from('payouts')
           .update({
             status: 'READY_FOR_PAYOUT',
@@ -1580,7 +1580,11 @@ export async function POST(
             updated_at: new Date().toISOString()
           })
           .eq('settlement_batch_id', batchId)
-          .neq('status', 'PAID');
+          .eq('status', 'FAILED').select('id');
+        if (resetError) throw resetError;
+        if (!reset?.length) {
+          return NextResponse.json({ error: 'No failed payouts to reset' }, { status: 409 });
+        }
 
         await supabaseAdmin
           .from('settlement_batches')
@@ -1719,7 +1723,7 @@ export async function POST(
             execution_lock_until: null,
             updated_at: new Date().toISOString()
           })
-          .eq('id', payoutId)
+          .eq('id', payoutId).eq('status', 'FAILED')
           .select()
           .single();
 
