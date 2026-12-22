@@ -1,3 +1,4 @@
+import { authErrorResponse } from '@/app/api/_shared/auth-error';
 import { z } from 'zod';
 import { validateBody } from '@/lib/zod-validator';
 import { NextResponse } from 'next/server';
@@ -59,6 +60,8 @@ export async function GET(request: Request) {
       }
     });
   } catch (error: any) {
+    const authResponse = authErrorResponse(error);
+    if (authResponse) return authResponse;
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
@@ -306,6 +309,8 @@ export async function POST(request: Request) {
       }
     });
   } catch (error: any) {
+    const authResponse = authErrorResponse(error);
+    if (authResponse) return authResponse;
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
@@ -361,6 +366,8 @@ export async function PATCH(request: Request) {
       upi_id: rawUpi 
     });
   } catch (error: any) {
+    const authResponse = authErrorResponse(error);
+    if (authResponse) return authResponse;
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }

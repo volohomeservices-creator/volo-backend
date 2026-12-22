@@ -1,3 +1,4 @@
+import { authErrorResponse } from '@/app/api/_shared/auth-error';
 import { z } from 'zod';
 import { validateBody } from '@/lib/zod-validator';
 import { NextResponse } from 'next/server';
@@ -22,6 +23,8 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
 
     return NextResponse.json({ success: true, banner });
   } catch (error: any) {
+    const authResponse = authErrorResponse(error);
+    if (authResponse) return authResponse;
     console.error('Error fetching mobile banner:', error.message || error);
     return NextResponse.json(
       { error: error.message || 'Internal server error' },
@@ -66,6 +69,8 @@ export async function PUT(request: Request, props: { params: Promise<{ id: strin
 
     return NextResponse.json({ success: true, banner: updatedBanner });
   } catch (error: any) {
+    const authResponse = authErrorResponse(error);
+    if (authResponse) return authResponse;
     console.error('Error updating mobile banner:', error.message || error);
     return NextResponse.json(
       { error: error.message || 'Internal server error' },
@@ -90,6 +95,8 @@ export async function DELETE(request: Request, props: { params: Promise<{ id: st
 
     return NextResponse.json({ success: true, message: 'Banner deleted successfully.' });
   } catch (error: any) {
+    const authResponse = authErrorResponse(error);
+    if (authResponse) return authResponse;
     console.error('Error deleting mobile banner:', error.message || error);
     return NextResponse.json(
       { error: error.message || 'Internal server error' },

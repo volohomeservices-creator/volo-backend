@@ -29,19 +29,11 @@ export async function GET(request: Request) {
     const session = await requireRole(request, 'worker');
     const workerId = session.user_id;
 
-    // Fetch user details
-    const { data: user, error: userErr } = await supabaseAdmin
-      .from('users')
-      .select('full_name, phone, email, avatar_url')
-      .eq('id', workerId)
-      .single();
-
-    if (userErr || !user) {
-      return NextResponse.json({ error: 'User not found' }, { status: 404, headers: cacheHeaders });
-    }
-
     // Fetch workers details (dob, worker_id_code, kyc_status, rating, status)
-    const [workerRes, reviewsRes] = await Promise.all([
+    const [workerRes, reviewsRes,
+      { data: user, error: userErr },
+      profileRes
+    ] = await Promise.all([
       supabaseAdmin
         .from('workers')
         .select('dob, worker_id_code, kyc_status, rating, status')
@@ -50,18 +42,28 @@ export async function GET(request: Request) {
       supabaseAdmin
         .from('reviews')
         .select('id', { count: 'exact', head: true })
+        .eq('worker_id', workerId),
+      supabaseAdmin
+        .from('users')
+        .select('full_name, phone, email, avatar_url')
+        .eq('id', workerId)
+        .single(),
+      supabaseAdmin
+        .from('worker_profiles')
+        .select('*')
         .eq('worker_id', workerId)
+        .maybeSingle()
     ]);
+
+    if (userErr || !user) {
+      return NextResponse.json({ error: 'User not found' }, { status: 404, headers: cacheHeaders });
+    }
 
     const worker = workerRes.data;
     const reviewsCount = reviewsRes.count ?? 0;
 
-    // Fetch profile details
-    let { data: profile } = await supabaseAdmin
-      .from('worker_profiles')
-      .select('*')
-      .eq('worker_id', workerId)
-      .maybeSingle();
+    if (profileRes.error) throw profileRes.error;
+    let profile = profileRes.data;
 
     // Auto-provision if missing
     if (!profile) {

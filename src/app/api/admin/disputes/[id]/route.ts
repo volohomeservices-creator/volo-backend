@@ -1,3 +1,4 @@
+import { authErrorResponse } from '@/app/api/_shared/auth-error';
 import { z } from 'zod';
 import { validateBody } from '@/lib/zod-validator';
 import { NextResponse } from 'next/server';
@@ -39,6 +40,8 @@ export async function PATCH(
 
     return NextResponse.json({ success: true, message: `Dispute ${action}D successfully.` });
   } catch (error: any) {
+    const authResponse = authErrorResponse(error);
+    if (authResponse) return authResponse;
     console.error('Error updating dispute:', error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

@@ -22,9 +22,36 @@ export async function GET(request: Request) {
     const workerId = session.user_id;
 
     // 1. Fetch worker location (prefer live location, fallback to profile coordinates)
-    const [workerRes, liveLocRes] = await Promise.all([
+    const [workerRes, liveLocRes,
+      { data: offers, error: fetchErr }
+    ] = await Promise.all([
       supabaseAdmin.from('workers').select('current_lat, current_lng').eq('id', workerId).single(),
-      supabaseAdmin.from('worker_live_locations').select('latitude, longitude').eq('worker_id', workerId).maybeSingle()
+      supabaseAdmin.from('worker_live_locations').select('latitude, longitude').eq('worker_id', workerId).maybeSingle(),
+      supabaseAdmin
+        .from('manual_assignment_history')
+        .select(`
+          id,
+          status,
+          notes,
+          expires_at,
+          created_at,
+          booking:bookings!inner (
+            id,
+            status,
+            address_line,
+            lat,
+            lng,
+            total_amount,
+            scheduled_at,
+            service_items (
+              name
+            )
+          )
+        `)
+        .eq('worker_id', workerId)
+        .eq('status', 'ASSIGNED')
+        .gt('expires_at', new Date().toISOString())
+        .in('booking.status', ['MANUAL_ASSIGNMENT_REQUIRED', 'PENDING_ASSIGNMENT'])
     ]);
 
     const worker = workerRes.data;
@@ -35,31 +62,6 @@ export async function GET(request: Request) {
     const nowIso = new Date().toISOString();
 
     // 2. Fetch active and expired manual offers
-    const { data: offers, error: fetchErr } = await supabaseAdmin
-      .from('manual_assignment_history')
-      .select(`
-        id,
-        status,
-        notes,
-        expires_at,
-        created_at,
-        booking:bookings!inner (
-          id,
-          status,
-          address_line,
-          lat,
-          lng,
-          total_amount,
-          scheduled_at,
-          service_items (
-            name
-          )
-        )
-      `)
-      .eq('worker_id', workerId)
-      .eq('status', 'ASSIGNED')
-      .gt('expires_at', new Date().toISOString())
-      .in('booking.status', ['MANUAL_ASSIGNMENT_REQUIRED', 'PENDING_ASSIGNMENT']);
 
     if (fetchErr) {
       throw fetchErr;

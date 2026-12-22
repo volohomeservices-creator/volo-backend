@@ -1,3 +1,4 @@
+import { authErrorResponse } from '@/app/api/_shared/auth-error';
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
 import { supabaseAdmin as supabaseAdminOriginal } from '@/lib/supabase-server';
@@ -117,6 +118,8 @@ export async function PATCH(
       staff: updatedStaff,
     });
   } catch (err: any) {
+    const authResponse = authErrorResponse(err);
+    if (authResponse) return authResponse;
     console.error('Error updating staff member:', err.message || err);
     return NextResponse.json(
       { error: err.message || 'Failed to update staff member' },
@@ -174,6 +177,8 @@ export async function DELETE(
       message: 'Staff member access revoked successfully.',
     });
   } catch (err: any) {
+    const authResponse = authErrorResponse(err);
+    if (authResponse) return authResponse;
     console.error('Error deleting staff member:', err.message || err);
     return NextResponse.json(
       { error: err.message || 'Failed to revoke staff access' },

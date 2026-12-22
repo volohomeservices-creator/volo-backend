@@ -1,3 +1,4 @@
+import { authErrorResponse } from '@/app/api/_shared/auth-error';
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
 import { supabaseAdmin as supabaseAdminOriginal } from '@/lib/supabase-server';
@@ -128,6 +129,8 @@ export async function GET(request: Request) {
       }
     });
   } catch (error: any) {
+    const authResponse = authErrorResponse(error);
+    if (authResponse) return authResponse;
     console.error('Error fetching admin reviews:', error);
     return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 });
   }

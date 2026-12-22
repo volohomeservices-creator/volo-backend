@@ -13,7 +13,9 @@ export async function GET(request: Request) {
     const [
       { data: user, error: userErr },
       { data: bookings, error: bookingsErr },
-      { data: reviews, error: reviewsErr }
+      { data: reviews, error: reviewsErr },
+      { data: defaultAddr },
+      { data: promos }
     ] = await Promise.all([
       supabaseAdmin
         .from('users')
@@ -30,7 +32,18 @@ export async function GET(request: Request) {
         .select('id, booking_id, customer_id, worker_id, rating, comment:review_text, created_at, bookings(service_items(name))')
         .eq('customer_id', customerId)
         .order('created_at', { ascending: false })
-        .limit(5)
+        .limit(5),
+      supabaseAdmin
+        .from('customer_addresses')
+        .select('id, address')
+        .eq('customer_id', customerId)
+        .eq('is_default', true)
+        .maybeSingle(),
+      supabaseAdmin
+        .from('promo_codes')
+        .select('*')
+        .eq('active', true)
+        .order('created_at', { ascending: false })
     ]);
 
     if (userErr || !user) {
@@ -71,23 +84,12 @@ export async function GET(request: Request) {
     if (user.email) completedFields++;
     
     // Check if default customer_address exists
-    const { data: defaultAddr } = await supabaseAdmin
-      .from('customer_addresses')
-      .select('id, address')
-      .eq('customer_id', customerId)
-      .eq('is_default', true)
-      .maybeSingle();
 
     if (defaultAddr && defaultAddr.address) completedFields++;
 
     const profileCompletion = Math.min(100, Math.round((completedFields / totalFields) * 100));
 
     // Fetch all active promo codes
-    const { data: promos } = await supabaseAdmin
-      .from('promo_codes')
-      .select('*')
-      .eq('active', true)
-      .order('created_at', { ascending: false });
 
     const now = new Date();
     const activePromos = (promos || []).filter(p => !p.expires_at || new Date(p.expires_at) > now);

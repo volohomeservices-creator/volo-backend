@@ -1,3 +1,4 @@
+import { authErrorResponse } from '@/app/api/_shared/auth-error';
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
 import { supabaseAdmin as supabaseAdminOriginal } from '@/lib/supabase-server';
@@ -32,6 +33,8 @@ export async function GET(request: Request) {
       })),
     });
   } catch (err: any) {
+    const authResponse = authErrorResponse(err);
+    if (authResponse) return authResponse;
     console.error('Error fetching admin staff:', err.message || err);
     return NextResponse.json({ error: err.message || 'Failed to fetch staff roster' }, { status: 500 });
   }
@@ -143,6 +146,8 @@ export async function POST(request: Request) {
       staff: newStaff,
     });
   } catch (err: any) {
+    const authResponse = authErrorResponse(err);
+    if (authResponse) return authResponse;
     console.error('Error creating staff member:', err.message || err);
     return NextResponse.json(
       { error: err.message || 'Failed to create staff member' },

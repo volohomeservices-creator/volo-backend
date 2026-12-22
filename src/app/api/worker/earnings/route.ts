@@ -16,12 +16,36 @@ export async function GET(request: Request) {
     const dateFrom = searchParams.get('date_from') || '';
     const dateTo = searchParams.get('date_to') || '';
 
-    // Fetch all completed bookings for the worker
-    const { data: bookings, error } = await supabaseAdmin
-      .from('bookings')
-      .select('id, total_amount, completed_at')
-      .eq('worker_id', workerId)
-      .eq('status', 'COMPLETED');
+    const [
+      { data: bookings, error },
+      walletRes,
+      { data: txns },
+      { data: recentCompletedBookings }
+    ] = await Promise.all([
+      supabaseAdmin
+        .from('bookings')
+        .select('id, total_amount, completed_at')
+        .eq('worker_id', workerId)
+        .eq('status', 'COMPLETED'),
+      supabaseAdmin
+        .from('worker_wallets')
+        .select('*')
+        .eq('worker_id', workerId)
+        .maybeSingle(),
+      supabaseAdmin
+        .from('wallet_transactions')
+        .select('*')
+        .eq('worker_id', workerId)
+        .order('created_at', { ascending: false })
+        .limit(20),
+      supabaseAdmin
+        .from('bookings')
+        .select('id, total_amount, completed_at, service_items(name)')
+        .eq('worker_id', workerId)
+        .eq('status', 'COMPLETED')
+        .order('completed_at', { ascending: false })
+        .limit(10)
+    ]);
 
     if (error) throw error;
 
@@ -114,12 +138,9 @@ export async function GET(request: Request) {
     const allTimeEarnings = Number((allTimeGross * 0.85).toFixed(2));
 
     // Fetch actual database wallet balance for the worker
-    let { data: wallet } = await supabaseAdmin
-      .from('worker_wallets')
-      .select('*')
-      .eq('worker_id', workerId)
-      .maybeSingle();
 
+    if (walletRes.error) throw walletRes.error;
+    let wallet = walletRes.data;
     if (!wallet) {
       // Auto-create wallet if it doesn't exist yet
       const { data: newWallet } = await supabaseAdmin
@@ -131,20 +152,6 @@ export async function GET(request: Request) {
     }
 
     // Fetch last 20 wallet transactions or fallback to completed bookings
-    const { data: txns } = await supabaseAdmin
-      .from('wallet_transactions')
-      .select('*')
-      .eq('worker_id', workerId)
-      .order('created_at', { ascending: false })
-      .limit(20);
-
-    const { data: recentCompletedBookings } = await supabaseAdmin
-      .from('bookings')
-      .select('id, total_amount, completed_at, service_items(name)')
-      .eq('worker_id', workerId)
-      .eq('status', 'COMPLETED')
-      .order('completed_at', { ascending: false })
-      .limit(10);
 
     const bookingTxns = (recentCompletedBookings || []).map((b: any) => ({
       id: b.id,

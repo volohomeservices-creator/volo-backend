@@ -1,3 +1,4 @@
+import { authErrorResponse } from '@/app/api/_shared/auth-error';
 import { z } from 'zod';
 import { validateBody } from '@/lib/zod-validator';
 import { NextResponse } from 'next/server';
@@ -29,6 +30,8 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ active_alerts: data || [] });
   } catch (error: any) {
+    const authResponse = authErrorResponse(error);
+    if (authResponse) return authResponse;
     console.error('Error fetching active SOS alerts:', error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
@@ -57,6 +60,8 @@ export async function PATCH(request: Request) {
 
     return NextResponse.json({ success: true, message: 'SOS resolved successfully.' });
   } catch (error: any) {
+    const authResponse = authErrorResponse(error);
+    if (authResponse) return authResponse;
     console.error('Error resolving SOS:', error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

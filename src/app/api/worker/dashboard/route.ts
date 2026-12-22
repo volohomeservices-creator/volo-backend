@@ -29,7 +29,10 @@ export async function GET(request: Request) {
       profileRes,
       allBookingsRes,
       notificationsRes,
-      liveLocRes
+      liveLocRes,
+      rejectionsRes, broadcastingRes,
+      { data: user },
+      { data: activeJob }
     ] = await Promise.all([
       supabaseAdmin.from('workers').select('status, kyc_status, current_lat, current_lng, rating, worker_id_code').eq('id', workerId).single(),
       supabaseAdmin.from('worker_wallets').select('balance').eq('worker_id', workerId).maybeSingle(),
@@ -37,26 +40,35 @@ export async function GET(request: Request) {
       supabaseAdmin.from('bookings').select('id, status, scheduled_at, created_at, completed_at, total_amount')
         .eq('worker_id', workerId),
       supabaseAdmin.from('notifications').select('id, user_id, title, body, created_at, is_read, data').eq('user_id', workerId).order('created_at', { ascending: false }).limit(50),
-      supabaseAdmin.from('worker_live_locations').select('latitude, longitude').eq('worker_id', workerId).maybeSingle()
+      supabaseAdmin.from('worker_live_locations').select('latitude, longitude').eq('worker_id', workerId).maybeSingle(),
+      supabaseAdmin.from('worker_job_rejections').select('booking_id').eq('worker_id', workerId),
+        supabaseAdmin.from('bookings').select(`
+          id, status, total_amount, lat, lng, address_line, scheduled_at, created_at,
+          service_items(name),
+          customer:users!bookings_customer_id_fkey(full_name),
+          assignment_queue!inner(status, group_workers, group_expires_at)
+        `)
+        .eq('status', 'PENDING_ASSIGNMENT')
+        .eq('assignment_queue.status', 'BROADCASTING')
+        .gt('assignment_queue.group_expires_at', new Date().toISOString()),
+      supabaseAdmin.from('users').select('full_name, email, phone, avatar_url').eq('id', workerId).single(),
+      supabaseAdmin
+        .from('bookings')
+        .select(`
+          id, status, address_line, lat, lng, scheduled_at,
+          service_items(name),
+          customer:users!bookings_customer_id_fkey(full_name, phone)
+        `)
+        .eq('worker_id', workerId)
+        .in('status', ['WORKER_ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS'])
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
     ]);
 
     if (workerRes.error || !workerRes.data) {
       return NextResponse.json({ error: 'Worker not found' }, { status: 404, headers: cacheHeaders });
     }
-
-    // Fetch active broadcasting dispatches (optimized select fields)
-    const [rejectionsRes, broadcastingRes] = await Promise.all([
-      supabaseAdmin.from('worker_job_rejections').select('booking_id').eq('worker_id', workerId),
-      supabaseAdmin.from('bookings').select(`
-        id, status, total_amount, lat, lng, address_line, scheduled_at, created_at,
-        service_items(name),
-        customer:users!bookings_customer_id_fkey(full_name),
-        assignment_queue!inner(status, group_workers, group_expires_at)
-      `)
-      .eq('status', 'PENDING_ASSIGNMENT')
-      .eq('assignment_queue.status', 'BROADCASTING')
-      .gt('assignment_queue.group_expires_at', new Date().toISOString())
-    ]);
 
     const worker = workerRes.data;
 
@@ -86,9 +98,6 @@ export async function GET(request: Request) {
     const filteredNotifications = await filterRealNotifications(notificationsRaw, workerId);
     const notifications = filteredNotifications.slice(0, 25);
 
-    // Fetch user details for profile completion
-    const { data: user } = await supabaseAdmin.from('users').select('full_name, email, phone, avatar_url').eq('id', workerId).single();
-
     // Calculate profile completion percentage
     let completedFields = 0;
     const totalFields = 10;
@@ -117,20 +126,6 @@ export async function GET(request: Request) {
     const completedTodayBookings = bookings.filter(b => b.status === 'COMPLETED' && (b.completed_at?.startsWith(today) || b.created_at?.startsWith(today)));
     const completed_today = completedTodayBookings.length;
     const today_earnings = completedTodayBookings.reduce((sum, b) => sum + (Number(b.total_amount || 0) * 0.85), 0);
-
-    // Fetch active job (WORKER_ACCEPTED, ON_THE_WAY, ARRIVED, IN_PROGRESS)
-    const { data: activeJob } = await supabaseAdmin
-      .from('bookings')
-      .select(`
-        id, status, address_line, lat, lng, scheduled_at,
-        service_items(name),
-        customer:users!bookings_customer_id_fkey(full_name, phone)
-      `)
-      .eq('worker_id', workerId)
-      .in('status', ['WORKER_ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS'])
-      .order('updated_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
 
     const formattedActiveJob = activeJob ? {
       id: activeJob.id,

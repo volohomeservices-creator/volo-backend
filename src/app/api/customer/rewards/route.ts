@@ -1,3 +1,4 @@
+import { authErrorResponse } from '@/app/api/_shared/auth-error';
 import { z } from 'zod';
 import { validateBody } from '@/lib/zod-validator';
 import { NextResponse } from 'next/server';
@@ -29,6 +30,8 @@ export async function GET(request: Request) {
       history: history || []
     });
   } catch (error: any) {
+    const authResponse = authErrorResponse(error);
+    if (authResponse) return authResponse;
     console.error('Error fetching rewards:', error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
@@ -100,6 +103,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, converted: walletCredit });
   } catch (error: any) {
+    const authResponse = authErrorResponse(error);
+    if (authResponse) return authResponse;
     console.error('Error converting rewards:', error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

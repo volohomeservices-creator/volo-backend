@@ -1,3 +1,4 @@
+import { authErrorResponse } from '@/app/api/_shared/auth-error';
 import { z } from 'zod';
 import { validateBody } from '@/lib/zod-validator';
 import { NextResponse } from 'next/server';
@@ -19,6 +20,8 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ banners: banners || [] });
   } catch (error: any) {
+    const authResponse = authErrorResponse(error);
+    if (authResponse) return authResponse;
     console.error('Error fetching admin mobile banners:', error.message || error);
     return NextResponse.json(
       { error: error.message || 'Internal server error' },
@@ -62,6 +65,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, banner: newBanner });
   } catch (error: any) {
+    const authResponse = authErrorResponse(error);
+    if (authResponse) return authResponse;
     console.error('Error creating mobile banner:', error.message || error);
     return NextResponse.json(
       { error: error.message || 'Internal server error' },

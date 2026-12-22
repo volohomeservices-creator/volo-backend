@@ -1,3 +1,4 @@
+import { authErrorResponse } from '@/app/api/_shared/auth-error';
 import { sosTriggerSchema } from '@/lib/schemas';
 import { validateBody } from '@/lib/zod-validator';
 import { NextResponse } from 'next/server';
@@ -32,6 +33,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, message: 'SOS triggered successfully.', alert: data });
   } catch (error: any) {
+    const authResponse = authErrorResponse(error);
+    if (authResponse) return authResponse;
     console.error('Error triggering SOS:', error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

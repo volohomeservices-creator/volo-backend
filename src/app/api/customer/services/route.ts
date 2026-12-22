@@ -48,38 +48,53 @@ export async function GET(request: Request) {
       }
 
       // 2. Fetch all active service items (only active items under active categories)
-      const { data: allItems, error: itemsErr } = await supabaseAdmin
-        .from('service_items')
-        .select('id, category_id, name, description, base_price, estimated_mins, icon_url, is_active, created_at, service_categories(name, icon_url)')
-        .eq('is_active', true)
-        .in('category_id', Array.from(activeCategoryIds));
 
+      const [
+        { data: allItems, error: itemsErr },
+        { data: bookingsData },
+        { data: promos }
+      ] = await Promise.all([
+        supabaseAdmin
+          .from('service_items')
+          .select('id, category_id, name, description, base_price, estimated_mins, icon_url, is_active, created_at, service_categories(name, icon_url)')
+          .eq('is_active', true)
+          .in('category_id', Array.from(activeCategoryIds)),
+        supabaseAdmin
+          .from('bookings')
+          .select('service_item_id, reviews(rating)'),
+        supabaseAdmin
+          .from('promo_codes')
+          .select('code, description, discount_type, discount_value, expires_at')
+          .eq('active', true)
+          .order('created_at', { ascending: false })
+      ]);
       if (itemsErr) throw itemsErr;
 
       // Filter items to ensure strict active category match
       const allActiveItems = (allItems || []).filter(item => activeCategoryIds.has(item.category_id));
 
-      // Fetch only necessary booking reviews mapping info (explicit select)
-      const { data: bookingsData } = await supabaseAdmin
-        .from('bookings')
-        .select('service_item_id, reviews(rating)');
-
       // Nest items under their corresponding category using ALL active items so counts NEVER zero out
+      const categoryByItem = new Map(allActiveItems.map(item => [item.id, item.category_id]));
+      const counts = new Map<string, { bookings: number; reviews: number; sum: number }>();
+      for (const booking of bookingsData || []) {
+        const category = categoryByItem.get(booking.service_item_id);
+        if (typeof category !== 'string') continue;
+        const count = counts.get(category) || { bookings: 0, reviews: 0, sum: 0 };
+        count.bookings++;
+        const review = Array.isArray(booking.reviews) ? booking.reviews[0] : booking.reviews;
+        if (review) {
+          count.reviews++;
+          count.sum += Number(review.rating || 0);
+        }
+        counts.set(category, count);
+      }
       const categoriesWithItems = (categories || []).map(cat => {
         const catItems = allActiveItems.filter(item => item.category_id === cat.id);
         
-        const categoryItemIds = catItems.map(i => i.id);
-        const catBookings = (bookingsData || []).filter(b => categoryItemIds.includes(b.service_item_id));
-        const totalBookings = catBookings.length;
-
-        const reviews = catBookings
-          .map(b => Array.isArray(b.reviews) ? b.reviews[0] : b.reviews)
-          .filter(Boolean);
-
-        const totalReviews = reviews.length;
-        const avgRating = totalReviews > 0
-          ? Number((reviews.reduce((sum, r) => sum + Number(r.rating || 0), 0) / totalReviews).toFixed(1))
-          : 4.8;
+        const count = counts.get(cat.id);
+        const totalBookings = count?.bookings ?? 0;
+        const totalReviews = count?.reviews ?? 0;
+        const avgRating = count?.reviews ? Number((count.sum / count.reviews).toFixed(1)) : 4.8;
 
         return {
           ...cat,
@@ -110,11 +125,6 @@ export async function GET(request: Request) {
       }
 
       // Fetch latest active promo code
-      const { data: promos } = await supabaseAdmin
-        .from('promo_codes')
-        .select('*')
-        .eq('active', true)
-        .order('created_at', { ascending: false });
 
       const now = new Date();
       const activePromo = (promos || []).find(p => !p.expires_at || new Date(p.expires_at) > now);

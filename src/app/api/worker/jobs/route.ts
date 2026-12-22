@@ -41,39 +41,36 @@ export async function GET(request: Request) {
         return R * c;
       };
 
-      // A. Fetch all rejections for this worker to exclude
-      const { data: rejections } = await supabaseAdmin
-        .from('worker_job_rejections')
-        .select('booking_id')
-        .eq('worker_id', workerId);
-      
-      const rejectedBookingIds = new Set((rejections || []).map(r => r.booking_id));
-
-      // B. Fetch manually assigned bookings for this worker
-      const { data: manuallyAssignedBookings, error: manualErr } = await supabaseAdmin
-        .from('bookings')
-        .select('*, service_items(name, category_id), customer:users!bookings_customer_id_fkey(full_name)')
-        .eq('status', 'WORKER_ASSIGNED')
-        .eq('worker_id', workerId);
-
-      if (manualErr) throw manualErr;
-
       const nowIso = new Date().toISOString();
-      const nowMs = Date.now();
-
-      // C. Fetch all active broadcasting bookings that have NOT expired
-      const { data: broadcastingBookings, error: broadcastErr } = await supabaseAdmin
-        .from('bookings')
-        .select(`
+      const [
+        { data: rejections },
+        { data: manuallyAssignedBookings, error: manualErr },
+        { data: broadcastingBookings, error: broadcastErr }
+      ] = await Promise.all([
+        supabaseAdmin
+          .from('worker_job_rejections')
+          .select('booking_id')
+          .eq('worker_id', workerId),
+        supabaseAdmin
+          .from('bookings')
+          .select('*, service_items(name, category_id), customer:users!bookings_customer_id_fkey(full_name)')
+          .eq('status', 'WORKER_ASSIGNED')
+          .eq('worker_id', workerId),
+        supabaseAdmin
+          .from('bookings')
+          .select(`
           *,
           service_items(name, category_id),
           customer:users!bookings_customer_id_fkey(full_name),
           assignment_queue!inner(status, group_workers, group_expires_at)
-        `)
-        .eq('status', 'PENDING_ASSIGNMENT')
-        .eq('assignment_queue.status', 'BROADCASTING')
-        .gt('assignment_queue.group_expires_at', nowIso);
-
+          `)
+          .eq('status', 'PENDING_ASSIGNMENT')
+          .eq('assignment_queue.status', 'BROADCASTING')
+          .gt('assignment_queue.group_expires_at', nowIso)
+      ]);
+      if (manualErr) throw manualErr;
+      const rejectedBookingIds = new Set((rejections || []).map(r => r.booking_id));
+      const nowMs = Date.now();
       if (broadcastErr) throw broadcastErr;
 
       // If cron is delayed, use the same locked advance path after the response.

@@ -1,3 +1,4 @@
+import { authErrorResponse } from '@/app/api/_shared/auth-error';
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
 import { supabaseAdmin as supabaseAdminOriginal } from '@/lib/supabase-server';
@@ -138,6 +139,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json(result);
   } catch (error: any) {
+    const authResponse = authErrorResponse(error);
+    if (authResponse) return authResponse;
     console.error('Admin generate settlement batch error:', error);
     return NextResponse.json({ error: error.message || 'Failed to generate batch' }, { status: 500 });
   }
@@ -179,6 +182,8 @@ export async function PATCH(request: Request) {
       batch: data 
     });
   } catch (error: any) {
+    const authResponse = authErrorResponse(error);
+    if (authResponse) return authResponse;
     console.error('Admin update batch error:', error);
     return NextResponse.json({ error: error.message || 'Failed to update batch' }, { status: 500 });
   }

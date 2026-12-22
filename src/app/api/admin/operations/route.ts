@@ -1,3 +1,4 @@
+import { authErrorResponse } from '@/app/api/_shared/auth-error';
 import { z } from 'zod';
 import { validateBody } from '@/lib/zod-validator';
 import { NextResponse } from 'next/server';
@@ -113,6 +114,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, serviceZone: newZone });
   } catch (error: any) {
+    const authResponse = authErrorResponse(error);
+    if (authResponse) return authResponse;
     console.error('[AdminOperationsAPI] Error creating service zone:', error.message || error);
     return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 });
   }

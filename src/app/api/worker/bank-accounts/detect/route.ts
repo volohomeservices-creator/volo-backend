@@ -1,3 +1,4 @@
+import { authErrorResponse } from '@/app/api/_shared/auth-error';
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
 
@@ -97,6 +98,8 @@ export async function GET(request: Request) {
       message: 'Could not automatically derive IFSC. Please enter your 11-digit IFSC code.' 
     });
   } catch (error: any) {
+    const authResponse = authErrorResponse(error);
+    if (authResponse) return authResponse;
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }

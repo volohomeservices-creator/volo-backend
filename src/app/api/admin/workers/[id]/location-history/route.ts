@@ -1,3 +1,4 @@
+import { authErrorResponse } from '@/app/api/_shared/auth-error';
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-server';
@@ -47,6 +48,8 @@ export async function GET(
       customerLocation: { lat: booking.lat, lng: booking.lng }
     });
   } catch (error: any) {
+    const authResponse = authErrorResponse(error);
+    if (authResponse) return authResponse;
     console.error('Error fetching location history:', error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

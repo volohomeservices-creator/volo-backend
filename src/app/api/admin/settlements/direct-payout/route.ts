@@ -1,3 +1,4 @@
+import { authErrorResponse } from '@/app/api/_shared/auth-error';
 import { z } from 'zod';
 import { validateBody } from '@/lib/zod-validator';
 import { NextResponse } from 'next/server';
@@ -264,6 +265,8 @@ export async function GET(request: Request) {
       captains: Array.from(captainsMap.values())
     });
   } catch (error: any) {
+    const authResponse = authErrorResponse(error);
+    if (authResponse) return authResponse;
     console.error('[Direct Payout API GET Error]:', error);
     return NextResponse.json({ error: error.message || 'Failed to load payouts' }, { status: 500 });
   }

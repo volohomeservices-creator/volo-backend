@@ -1,3 +1,4 @@
+import { authErrorResponse } from '@/app/api/_shared/auth-error';
 import { z } from 'zod';
 import { validateBody } from '@/lib/zod-validator';
 import { NextResponse } from 'next/server';
@@ -65,6 +66,8 @@ export async function PATCH(
       review: updatedReview
     });
   } catch (error: any) {
+    const authResponse = authErrorResponse(error);
+    if (authResponse) return authResponse;
     console.error('Error updating review:', error);
     return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 });
   }
@@ -112,6 +115,8 @@ export async function DELETE(
 
     return NextResponse.json({ success: true, message: 'Review deleted successfully.' });
   } catch (error: any) {
+    const authResponse = authErrorResponse(error);
+    if (authResponse) return authResponse;
     console.error('Error deleting review:', error);
     return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 });
   }
