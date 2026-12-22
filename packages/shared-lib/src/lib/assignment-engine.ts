@@ -196,12 +196,64 @@ export async function broadcastToGroup(
 
   const workerIds = workers.map(w => w.worker_id);
 
+  let serviceName = 'Home Service';
+  let timeLabel = 'Instant';
+  let locality = '';
+  let scheduledAt: string | null = null;
+  try {
+    const { data: bookingInfo } = await supabaseAdmin
+      .from('bookings')
+      .select('booking_type, scheduled_at, created_at, address_line, service_items(name)')
+      .eq('id', bookingId)
+      .maybeSingle();
+
+    if (bookingInfo) {
+      const svc = Array.isArray((bookingInfo as any).service_items)
+        ? (bookingInfo as any).service_items[0]
+        : (bookingInfo as any).service_items;
+      if (svc?.name) serviceName = svc.name;
+      scheduledAt = bookingInfo.scheduled_at || null;
+      const refIso = scheduledAt || bookingInfo.created_at;
+      const formattedTime = refIso
+        ? new Date(refIso).toLocaleString('en-IN', {
+            timeZone: 'Asia/Kolkata',
+            day: 'numeric',
+            month: 'short',
+            hour: 'numeric',
+            minute: '2-digit',
+            hour12: true,
+          })
+        : '';
+      timeLabel =
+        bookingInfo.booking_type === 'SCHEDULED' && scheduledAt
+          ? `Scheduled: ${formattedTime}`
+          : formattedTime
+            ? `Instant (${formattedTime})`
+            : 'Instant';
+      locality = bookingInfo.address_line
+        ? String(bookingInfo.address_line).split(',').slice(0, 2).join(',').trim()
+        : '';
+    }
+  } catch (infoErr) {
+    console.warn('[Assignment Engine] Failed to load booking info for notification:', infoErr);
+  }
+
+  const title = `New Job: ${serviceName}`;
+  const body = [serviceName, timeLabel, locality].filter(Boolean).join(' • ');
+
   const success = await dispatchBulkNotifications({
     userIds: workerIds,
     type: 'BOOKING_REQUEST',
-    title: 'New job request',
-    body: 'A new job is available near you.',
-    data: { booking_id: bookingId }
+    title,
+    body,
+    data: {
+      booking_id: bookingId,
+      role: 'worker',
+      service_name: serviceName,
+      booking_time: timeLabel,
+      ...(scheduledAt ? { scheduled_at: scheduledAt } : {}),
+      ...(locality ? { locality } : {}),
+    }
   });
 
   if (!success) {

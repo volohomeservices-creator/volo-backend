@@ -58,10 +58,16 @@ export async function sendPushNotification({ userId, title, body, data }: PushNo
         notification: {
           channelId,
           priority: isUrgentJobAlert ? 'max' : 'high',
-          defaultSound: true,
-          defaultVibrateTimings: true,
           visibility: 'public',
-          sound: 'default',
+          ...(isUrgentJobAlert
+            ? {
+                ...(data?.bookingId ? { tag: `job_${data.bookingId}` } : {}),
+              }
+            : {
+                defaultSound: true,
+                defaultVibrateTimings: true,
+                sound: 'default',
+              }),
         },
       },
       apns: {
@@ -164,10 +170,16 @@ export async function sendBulkNotifications({ userIds, title, body, data }: Bulk
         notification: {
           channelId,
           priority: isUrgentJobAlert ? 'max' : 'high',
-          defaultSound: true,
-          defaultVibrateTimings: true,
           visibility: 'public',
-          sound: 'default',
+          ...(isUrgentJobAlert
+            ? {
+                ...(data?.bookingId ? { tag: `job_${data.bookingId}` } : {}),
+              }
+            : {
+                defaultSound: true,
+                defaultVibrateTimings: true,
+                sound: 'default',
+              }),
         },
       },
       apns: {

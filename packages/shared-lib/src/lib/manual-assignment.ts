@@ -109,13 +109,56 @@ export async function createManualAssignmentOffer(
     }
   }
 
-  // 5. Create Notification for Worker
+  // 5. Create Notification for Worker with service name and time
+  let manualServiceName = 'Home Service';
+  let manualTimeLabel = 'Instant';
+  let manualLocality = '';
+  try {
+    const { data: bookingInfo } = await supabaseAdmin
+      .from('bookings')
+      .select('booking_type, scheduled_at, created_at, address_line, service_items(name)')
+      .eq('id', bookingId)
+      .maybeSingle();
+    if (bookingInfo) {
+      const svc = Array.isArray((bookingInfo as any).service_items)
+        ? (bookingInfo as any).service_items[0]
+        : (bookingInfo as any).service_items;
+      if (svc?.name) manualServiceName = svc.name;
+      const refIso = bookingInfo.scheduled_at || bookingInfo.created_at;
+      const formattedTime = refIso
+        ? new Date(refIso).toLocaleString('en-IN', {
+            timeZone: 'Asia/Kolkata',
+            day: 'numeric',
+            month: 'short',
+            hour: 'numeric',
+            minute: '2-digit',
+            hour12: true,
+          })
+        : '';
+      manualTimeLabel =
+        bookingInfo.booking_type === 'SCHEDULED' && bookingInfo.scheduled_at
+          ? `Scheduled: ${formattedTime}`
+          : formattedTime
+            ? `Instant (${formattedTime})`
+            : 'Instant';
+      manualLocality = bookingInfo.address_line
+        ? String(bookingInfo.address_line).split(',').slice(0, 2).join(',').trim()
+        : '';
+    }
+  } catch {}
+
   await dispatchNotification({
     userId: workerId,
     type: 'MANUAL_ASSIGNMENT_CREATED',
-    title: 'New Manual Job Offer',
-    body: `You have received a direct job offer from the admin. Notes: ${notes || 'None'}`,
-    data: { booking_id: bookingId, offer_id: offer.id }
+    title: `New Job Offer: ${manualServiceName}`,
+    body: [manualServiceName, manualTimeLabel, manualLocality, notes ? `Note: ${notes}` : ''].filter(Boolean).join(' • '),
+    data: {
+      booking_id: bookingId,
+      offer_id: offer.id,
+      role: 'worker',
+      service_name: manualServiceName,
+      booking_time: manualTimeLabel,
+    }
   });
 
   // 6. Log Audit Action
