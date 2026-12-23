@@ -108,6 +108,54 @@ export async function startAssignment(bookingId: string): Promise<string> {
       })
       .eq('id', bookingId).eq('status', 'PENDING_ASSIGNMENT');
 
+    // Best-effort wake-up alert for nearby ONLINE Partners whose Android GPS went stale while app was closed/idle
+    let staleNearbyIds: string[] = [];
+    try {
+      const { data: candidateWorkers } = await supabaseAdmin
+        .from('workers')
+        .select('id, service_category_ids, worker_live_locations(latitude, longitude, updated_at), worker_profiles(skills)')
+        .eq('status', 'ONLINE')
+        .eq('kyc_status', 'APPROVED');
+
+      const reqSkill = typeof skillTag === 'string' ? skillTag.trim().toLowerCase() : '';
+      const toRad = (d: number) => (d * Math.PI) / 180;
+      const distKm = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+        const R = 6371;
+        const a =
+          Math.sin(toRad(lat2 - lat1) / 2) ** 2 +
+          Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(toRad(lon2 - lon1) / 2) ** 2;
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      };
+
+      staleNearbyIds = (candidateWorkers || [])
+        .filter((w: any) => {
+          if (categoryId && (!Array.isArray(w.service_category_ids) || !w.service_category_ids.includes(categoryId))) {
+            return false;
+          }
+          if (reqSkill) {
+            const prof = Array.isArray(w.worker_profiles) ? w.worker_profiles[0] : w.worker_profiles;
+            const skills: string[] = Array.isArray(prof?.skills) ? prof.skills : [];
+            if (!skills.some((s) => String(s).trim().toLowerCase() === reqSkill)) return false;
+          }
+          const loc = Array.isArray(w.worker_live_locations) ? w.worker_live_locations[0] : w.worker_live_locations;
+          if (!loc || loc.latitude == null || loc.longitude == null) return false;
+          return distKm(Number(booking.lat), Number(booking.lng), Number(loc.latitude), Number(loc.longitude)) <= radiusKm;
+        })
+        .map((w: any) => w.id);
+
+      if (staleNearbyIds.length > 0) {
+        await dispatchBulkNotifications({
+          userIds: staleNearbyIds,
+          type: 'BOOKING_REQUEST',
+          title: 'Nearby Job Waiting — Open VOLO',
+          body: 'A customer near you needs service now. Open the app to refresh your GPS and receive the job.',
+          data: { booking_id: bookingId, role: 'worker', wake_up: 'true' },
+        });
+      }
+    } catch (wakeErr) {
+      console.warn('[Assignment Engine] Stale-GPS wake-up check skipped:', wakeErr);
+    }
+
     // Notify admins
     const { data: admins } = await supabaseAdmin
       .from('users')
@@ -116,11 +164,15 @@ export async function startAssignment(bookingId: string): Promise<string> {
 
     if (admins && admins.length > 0) {
       const adminUserIds = admins.map(a => a.id);
+      const staleNote =
+        staleNearbyIds.length > 0
+          ? ` (${staleNearbyIds.length} nearby online Partner(s) had stale GPS >30m and were sent a wake-up alert.)`
+          : '';
       await dispatchBulkNotifications({
         userIds: adminUserIds,
         type: 'LOW_WALLET_BALANCE',
         title: 'Manual Assignment Required',
-        body: `No eligible workers found nearby for booking ${bookingId}. Manual assignment is required.`,
+        body: `No eligible workers found nearby for booking ${bookingId}. Manual assignment is required.${staleNote}`,
         data: { booking_id: bookingId }
       });
     }

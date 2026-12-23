@@ -89,11 +89,13 @@ export async function proxy(req: NextRequest) {
     // Apply Security Headers
     applySecurityHeaders(res.headers);
     
-    // SEC-004: Apply global rate limiting for API requests here
-    if (pathname.startsWith('/api')) {
-      const ip = req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || '127.0.0.1';
-      // Use existing isRateLimited function (allow 100 requests per minute per IP for generic API)
-      const limit = await isRateLimited(ip, 'global_api', 100, 60);
+    // SEC-004: Apply global rate limiting for API requests (skip on local dev where all clients share 127.0.0.1)
+    const isDev = process.env.NODE_ENV !== 'production';
+    if (pathname.startsWith('/api') && !isDev && pathname !== '/api/health') {
+      const forwardedFor = req.headers.get('x-forwarded-for');
+      const ip = (forwardedFor ? forwardedFor.split(',')[0].trim() : null) || req.headers.get('x-real-ip') || '127.0.0.1';
+      // Allow 600 requests per minute per IP for generic API (auth endpoints enforce stricter limits)
+      const limit = await isRateLimited(ip, 'global_api', 600, 60);
       if (limit.limited) {
          const blockedResponse = NextResponse.json(
            { error: 'Too Many Requests' },

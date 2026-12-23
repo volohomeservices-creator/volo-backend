@@ -4,6 +4,89 @@ import { NextResponse } from 'next/server';
 import { requireSession } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-server';
 
+export async function GET(request: Request) {
+  try {
+    let userId: string | null = null;
+    let userRole = 'customer';
+    try {
+      const session = await requireSession(request);
+      userId = session.user_id;
+      userRole = session.role || 'customer';
+    } catch {
+      // Allow browsing public customer offers before login
+    }
+
+    const { searchParams } = new URL(request.url);
+    const orderAmt = Math.max(0, Number(searchParams.get('order_amount') || 0));
+    const now = new Date();
+
+    const { data: promos, error } = await supabaseAdmin
+      .from('promo_codes')
+      .select('id, code, description, discount_type, discount_value, min_order_amount, max_discount_amount, max_uses, used_count, applicable_role, valid_from, expires_at')
+      .eq('active', true)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    let usedIds = new Set<string>();
+    if (userId) {
+      const { data: usages } = await supabaseAdmin
+        .from('promo_code_usages')
+        .select('promo_code_id')
+        .eq('user_id', userId);
+      usedIds = new Set((usages || []).map((u: any) => u.promo_code_id));
+    }
+
+    const offers = (promos || [])
+      .filter((p: any) => {
+        if (p.valid_from && new Date(p.valid_from) > now) return false;
+        if (p.expires_at && new Date(p.expires_at) < now) return false;
+        if (p.max_uses !== null && Number(p.used_count || 0) >= Number(p.max_uses)) return false;
+        if (p.applicable_role && p.applicable_role !== 'all' && p.applicable_role !== userRole) return false;
+        if (usedIds.has(p.id)) return false;
+        return true;
+      })
+      .map((p: any) => {
+        const minOrder = Number(p.min_order_amount || 0);
+        const isEligible = orderAmt >= minOrder;
+        const baseForCalc = isEligible ? orderAmt : minOrder;
+        let estimatedDiscount = 0;
+        if (p.discount_type === 'FLAT') {
+          estimatedDiscount = baseForCalc > 0 ? Math.min(Number(p.discount_value), baseForCalc) : Number(p.discount_value);
+        } else {
+          estimatedDiscount = (baseForCalc * Number(p.discount_value)) / 100;
+          if (p.max_discount_amount) {
+            estimatedDiscount = Math.min(estimatedDiscount, Number(p.max_discount_amount));
+          }
+        }
+        return {
+          id: p.id,
+          code: p.code,
+          description: p.description || '',
+          discount_type: p.discount_type,
+          discount_value: Number(p.discount_value),
+          min_order_amount: minOrder,
+          max_discount_amount: p.max_discount_amount ? Number(p.max_discount_amount) : null,
+          expires_at: p.expires_at || null,
+          estimated_discount: Math.round(estimatedDiscount * 100) / 100,
+          is_eligible: isEligible,
+          amount_needed: isEligible ? 0 : Math.max(0, Math.round((minOrder - orderAmt) * 100) / 100),
+        };
+      })
+      .sort((a: any, b: any) => {
+        if (a.is_eligible !== b.is_eligible) return a.is_eligible ? -1 : 1;
+        if (a.is_eligible) return b.estimated_discount - a.estimated_discount;
+        return a.min_order_amount - b.min_order_amount;
+      });
+
+    return NextResponse.json({ offers });
+  } catch (error: any) {
+    return NextResponse.json({ error: error.message || 'Failed to load offers' }, { status: 500 });
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const session = await requireSession(request);
