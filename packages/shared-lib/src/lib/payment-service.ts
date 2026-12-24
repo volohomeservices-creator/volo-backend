@@ -107,7 +107,7 @@ export async function captureOnlinePayment(input: {
         paid_at: new Date().toISOString(),
       })
       .eq('id', existing.id)
-      .neq('status', 'SUCCESS')
+      .neq('status', 'SUCCESS').neq('status', 'REFUNDED')
       .select('id, booking_id')
       .single();
 

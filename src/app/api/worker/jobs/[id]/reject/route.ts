@@ -1,3 +1,4 @@
+import { expiryMessage, isInstantExpired } from '@/lib/instant-expiry';
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-server';
@@ -21,6 +22,8 @@ export async function POST(
     if (fetchErr || !booking) {
       return NextResponse.json({ error: 'Booking not found.' }, { status: 404 });
     }
+
+    if (isInstantExpired(booking)) return NextResponse.json({ error: expiryMessage }, { status: 410 });
 
     // 2. Validate worker owns this assigned job OR is in the broadcast group
     if (booking.status === 'WORKER_ASSIGNED') {

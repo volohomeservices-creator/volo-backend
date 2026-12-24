@@ -1,3 +1,4 @@
+import { assignmentDeadline, checkAssignmentDeadline } from './instant-expiry';
 import 'server-only';
 import { supabaseAdmin } from './supabase-server';
 import { logAuditAction } from './audit';
@@ -49,7 +50,7 @@ export async function createManualAssignmentOffer(
   // 2. Verify booking status
   const { data: booking, error: bookingErr } = await supabaseAdmin
     .from('bookings')
-    .select('status')
+    .select('status, booking_type, created_at')
     .eq('id', bookingId)
     .single();
 
@@ -61,6 +62,8 @@ export async function createManualAssignmentOffer(
     throw new Error(`Booking cannot be manually assigned in status ${booking.status}`);
   }
 
+  checkAssignmentDeadline(booking);
+
   // 3. Mark any existing active manual offers for this booking as REASSIGNED (with audit and notification logs)
   const { data: activeOffers } = await supabaseAdmin
     .from('manual_assignment_history')
@@ -69,7 +72,7 @@ export async function createManualAssignmentOffer(
     .eq('status', 'ASSIGNED');
 
   // 4. Create new manual assignment offer (expires in 30 minutes)
-  const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+  const expiresAt = new Date(Math.min(Date.now() + 30 * 60 * 1000, assignmentDeadline(booking))).toISOString();
 
   const { data: offer, error: insertErr } = await supabaseAdmin
     .from('manual_assignment_history')
@@ -201,7 +204,7 @@ export async function acceptManualAssignmentOffer(
     throw new Error(`Offer is in status ${offer.status}, cannot be accepted`);
   }
 
-  if (offer.expires_at && new Date(offer.expires_at) < new Date()) {
+  if (offer.expires_at && new Date(offer.expires_at) <= new Date()) {
     // Offer expired
     await supabaseAdmin
       .from('manual_assignment_history')
@@ -248,7 +251,7 @@ export async function acceptManualAssignmentOffer(
   // 2. Verify booking status
   const { data: booking, error: bookingErr } = await supabaseAdmin
     .from('bookings')
-    .select('status, customer_id, worker_id')
+    .select('status, customer_id, worker_id, booking_type, created_at')
     .eq('id', bookingId)
     .single();
 
@@ -263,6 +266,8 @@ export async function acceptManualAssignmentOffer(
   if (booking.worker_id !== null) {
     throw new Error('Booking is already assigned to a worker');
   }
+
+  checkAssignmentDeadline(booking);
 
   // Lock and verify this exact offer, partner and booking in one transaction.
   const { data: accepted, error: acceptErr } = await supabaseAdmin.rpc('claim_dispatch', {

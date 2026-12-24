@@ -58,7 +58,7 @@ export async function POST(request: Request) {
             razorpay_signature: signature
           })
           .eq('razorpay_order_id', orderId)
-          .neq('status', 'SUCCESS')
+          .neq('status', 'SUCCESS').neq('status', 'REFUNDED')
           .select('id, booking_id')
           .single();
 

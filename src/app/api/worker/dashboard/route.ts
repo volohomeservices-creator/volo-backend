@@ -1,3 +1,4 @@
+import { liveAssignmentFilter, isInstantExpired } from '@/lib/instant-expiry';
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-server';
@@ -37,7 +38,7 @@ export async function GET(request: Request) {
       supabaseAdmin.from('workers').select('status, kyc_status, current_lat, current_lng, rating, worker_id_code').eq('id', workerId).single(),
       supabaseAdmin.from('worker_wallets').select('balance').eq('worker_id', workerId).maybeSingle(),
       supabaseAdmin.from('worker_profiles').select('address, city, state, skills, experience, languages, bio').eq('worker_id', workerId).maybeSingle(),
-      supabaseAdmin.from('bookings').select('id, status, scheduled_at, created_at, completed_at, total_amount')
+      supabaseAdmin.from('bookings').select('id, status, booking_type, scheduled_at, created_at, completed_at, total_amount')
         .eq('worker_id', workerId),
       supabaseAdmin.from('notifications').select('id, user_id, title, body, created_at, is_read, data').eq('user_id', workerId).order('created_at', { ascending: false }).limit(50),
       supabaseAdmin.from('worker_live_locations').select('latitude, longitude').eq('worker_id', workerId).maybeSingle(),
@@ -49,6 +50,7 @@ export async function GET(request: Request) {
           assignment_queue!inner(status, group_workers, group_expires_at)
         `)
         .eq('status', 'PENDING_ASSIGNMENT')
+          .or(liveAssignmentFilter())
         .eq('assignment_queue.status', 'BROADCASTING')
         .gt('assignment_queue.group_expires_at', new Date().toISOString()),
       supabaseAdmin.from('users').select('full_name, email, phone, avatar_url').eq('id', workerId).single(),
@@ -119,7 +121,7 @@ export async function GET(request: Request) {
     const today = new Date().toISOString().split('T')[0];
     
     const todayJobs = bookings.filter(b => b.created_at?.startsWith(today) || b.scheduled_at?.startsWith(today));
-    const pendingJobs = bookings.filter(b => b.status === 'PENDING_ASSIGNMENT' || b.status === 'WORKER_ASSIGNED');
+    const pendingJobs = bookings.filter(b => !isInstantExpired(b) && (b.status === 'PENDING_ASSIGNMENT' || b.status === 'WORKER_ASSIGNED'));
     const upcomingJobs = bookings.filter(b => b.status === 'WORKER_ACCEPTED' && b.scheduled_at && new Date(b.scheduled_at) > new Date());
 
     // Calculate worker payout share stats for dashboard

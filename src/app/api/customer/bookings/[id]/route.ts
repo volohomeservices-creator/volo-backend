@@ -1,3 +1,4 @@
+import { isInstantExpired } from '@/lib/instant-expiry';
 import { z } from 'zod';
 import { validateBody } from '@/lib/zod-validator';
 import { after, NextResponse } from 'next/server';
@@ -53,7 +54,7 @@ export async function GET(
     }
 
     // Check if auto-assignment broadcast has expired without captain approval
-    if (booking.status === 'PENDING_ASSIGNMENT' && !booking.worker_id) {
+    if (booking.status === 'PENDING_ASSIGNMENT' && !booking.worker_id && !isInstantExpired(booking)) {
       const { data: queue } = await supabaseAdmin
         .from('assignment_queue')
         .select('*')
@@ -225,8 +226,12 @@ export async function PATCH(
       .from('bookings')
       .update({ ...updates, updated_at: new Date().toISOString() })
       .eq('id', id)
+      .eq('status', booking.status)
       .select()
-      .single();
+      .maybeSingle();
+    if (!updateErr && !updated) {
+      return NextResponse.json({ error: 'Booking changed. Refresh and try again.' }, { status: 409 });
+    }
 
     if (updateErr) throw updateErr;
 

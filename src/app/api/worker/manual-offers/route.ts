@@ -1,3 +1,4 @@
+import { isInstantExpired, assignmentDeadline } from '@/lib/instant-expiry';
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-server';
@@ -37,7 +38,7 @@ export async function GET(request: Request) {
           created_at,
           booking:bookings!inner (
             id,
-            status,
+            status, booking_type, created_at,
             address_line,
             lat,
             lng,
@@ -68,7 +69,7 @@ export async function GET(request: Request) {
     }
 
     // 3. Map offers and calculate distance
-    const activeOffers = (offers || []).map((o: any) => {
+    const activeOffers = (offers || []).filter(o => !isInstantExpired(o.booking)).map((o: any) => {
       let distance = 0.0;
       const b = o.booking;
       if (current_lat !== null && current_lng !== null && b?.lat !== null && b?.lng !== null) {
@@ -79,7 +80,7 @@ export async function GET(request: Request) {
         id: o.id,
         status: o.status,
         notes: o.notes,
-        expiresAt: o.expires_at,
+        expiresAt: new Date(Math.min(Date.parse(o.expires_at), assignmentDeadline(b))).toISOString(),
         createdAt: o.created_at,
         bookingId: b.id,
         serviceName: b.service_items?.name || 'Home Service',

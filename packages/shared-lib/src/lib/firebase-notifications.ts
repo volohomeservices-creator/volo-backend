@@ -43,7 +43,7 @@ export async function sendPushNotification({ userId, title, body, data }: PushNo
     const isUrgentJobAlert = ['BOOKING_REQUEST', 'JOB_OFFER', 'MANUAL_ASSIGNMENT_CREATED', 'URGENT_JOB'].some((k) =>
       notifType.includes(k)
     );
-    const channelId = isUrgentJobAlert ? 'volo_urgent_alarm_v2' : 'volo_general_notifications';
+    const channelId = isUrgentJobAlert ? 'volo_urgent_alarm_v3' : 'volo_general_notifications';
 
     // 2. Prepare push message (ringing channel for Partner job offers, normal channel for others)
     const message: MulticastMessage = {
@@ -57,6 +57,7 @@ export async function sendPushNotification({ userId, title, body, data }: PushNo
         priority: 'high',
         notification: {
           channelId,
+          ...(isUrgentJobAlert ? { color: '#FBBF24' } : {}),
           priority: isUrgentJobAlert ? 'max' : 'high',
           visibility: 'public',
           ...(isUrgentJobAlert
@@ -159,7 +160,7 @@ export async function sendBulkNotifications({ userIds, title, body, data }: Bulk
     const isUrgentJobAlert = ['BOOKING_REQUEST', 'JOB_OFFER', 'MANUAL_ASSIGNMENT_CREATED', 'URGENT_JOB'].some((k) =>
       notifType.includes(k)
     );
-    const channelId = isUrgentJobAlert ? 'volo_urgent_alarm_v2' : 'volo_general_notifications';
+    const channelId = isUrgentJobAlert ? 'volo_urgent_alarm_v3' : 'volo_general_notifications';
 
     const message: MulticastMessage = {
       notification: { title, body },
@@ -169,6 +170,7 @@ export async function sendBulkNotifications({ userIds, title, body, data }: Bulk
         priority: 'high',
         notification: {
           channelId,
+          ...(isUrgentJobAlert ? { color: '#FBBF24' } : {}),
           priority: isUrgentJobAlert ? 'max' : 'high',
           visibility: 'public',
           ...(isUrgentJobAlert

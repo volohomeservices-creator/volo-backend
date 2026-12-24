@@ -1,3 +1,4 @@
+import { isInstantExpired } from './instant-expiry';
 import 'server-only';
 import { supabaseAdmin } from './supabase-server';
 import { logAuditAction } from './audit';
@@ -43,7 +44,7 @@ export async function startAssignment(bookingId: string): Promise<string> {
     .from('bookings')
     .select(`
       id,
-      status,
+      status, booking_type, created_at,
       lat,
       lng,
       payment_mode,
@@ -60,6 +61,7 @@ export async function startAssignment(bookingId: string): Promise<string> {
     throw new Error(`Booking ${bookingId} not found`);
   }
 
+  if (isInstantExpired(booking)) return 'EXPIRED';
   if (booking.status !== 'PENDING_ASSIGNMENT') {
     throw new Error(`Booking ${bookingId} is in status ${booking.status}, cannot start auto-assignment`);
   }
@@ -407,7 +409,7 @@ export async function advanceAssignment(queueId: string): Promise<string> {
   // 3. Verify linked booking is still PENDING_ASSIGNMENT
   const { data: booking, error: bookingErr } = await supabaseAdmin
     .from('bookings')
-    .select('status, lat, lng, payment_mode, service_items(category_id, skill_tag)')
+    .select('status, booking_type, created_at, lat, lng, payment_mode, service_items(category_id, skill_tag)')
     .eq('id', queue.booking_id)
     .single();
 
@@ -420,6 +422,7 @@ export async function advanceAssignment(queueId: string): Promise<string> {
     return 'BOOKING_NOT_FOUND';
   }
 
+  if (isInstantExpired(booking)) return 'EXPIRED';
   if (booking.status === 'MANUAL_ASSIGNMENT_REQUIRED') return 'MANUAL_REQUIRED';
   if (booking.status !== 'PENDING_ASSIGNMENT') {
     console.log(`[Assignment Engine] Booking ${queue.booking_id} status is ${booking.status}. Marking queue ASSIGNED.`);

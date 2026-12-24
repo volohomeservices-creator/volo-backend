@@ -1,3 +1,4 @@
+import { liveAssignmentFilter } from '@/lib/instant-expiry';
 import { after, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-server';
@@ -55,6 +56,7 @@ export async function GET(request: Request) {
           .from('bookings')
           .select('*, service_items(name, category_id), customer:users!bookings_customer_id_fkey(full_name)')
           .eq('status', 'WORKER_ASSIGNED')
+          .or(liveAssignmentFilter())
           .eq('worker_id', workerId),
         supabaseAdmin
           .from('bookings')
@@ -65,6 +67,7 @@ export async function GET(request: Request) {
           assignment_queue!inner(status, group_workers, group_expires_at)
           `)
           .eq('status', 'PENDING_ASSIGNMENT')
+          .or(liveAssignmentFilter())
           .eq('assignment_queue.status', 'BROADCASTING')
           .gt('assignment_queue.group_expires_at', nowIso)
       ]);

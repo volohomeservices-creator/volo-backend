@@ -1,3 +1,4 @@
+import { saveWorkPhotos } from '../../../../_shared/work-photos';
 import { z } from 'zod';
 import { validateBody } from '@/lib/zod-validator';
 import { NextResponse } from 'next/server';
@@ -13,11 +14,13 @@ export async function POST(
     const session = await requireRole(request, 'worker');
     const workerId = session.user_id;
     const { id } = await params;
-    const { data: { otp }, errorResponse } = await validateBody(request, z.any());
+    const { data: body, errorResponse } = await validateBody(request, z.any());
     if (errorResponse) return errorResponse;
-
-    if (!otp) {
-      return NextResponse.json({ error: 'OTP is required.' }, { status: 400 });
+    const { otp, beforeImageUrls, imageUrls } = body || {};
+    const beforeUrls = beforeImageUrls ?? imageUrls;
+    if (!/^\d{4}$/.test(String(otp)) || !Array.isArray(beforeUrls) ||
+        !beforeUrls.length || beforeUrls.length > 10 || beforeUrls.some(url => typeof url !== 'string')) {
+      return NextResponse.json({ error: 'Upload 1–10 before-work photos and enter the 4-digit PIN.' }, { status: 400 });
     }
 
     // 1. Fetch booking row
@@ -46,16 +49,22 @@ export async function POST(
     }
 
     // 4. Update booking and worker statuses
-    const { error: bookingUpdateErr } = await supabaseAdmin
+    const undo = await saveWorkPhotos(id, 'before', beforeUrls);
+    const { data: changed, error: bookingUpdateErr } = await supabaseAdmin
       .from('bookings')
       .update({
         status: 'IN_PROGRESS',
         started_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
       })
-      .eq('id', id);
+      .eq('id', id).eq('worker_id', workerId).eq('status', 'ARRIVED').eq('otp', booking.otp)
+      .select('id').maybeSingle();
 
-    if (bookingUpdateErr) throw bookingUpdateErr;
+    if (bookingUpdateErr || !changed) {
+      await undo();
+      if (bookingUpdateErr) throw bookingUpdateErr;
+      return NextResponse.json({ error: 'Job status changed. Refresh and try again.' }, { status: 409 });
+    }
 
     const { error: workerUpdateErr } = await supabaseAdmin
       .from('workers')

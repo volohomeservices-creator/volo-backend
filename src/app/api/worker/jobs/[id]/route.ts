@@ -1,3 +1,4 @@
+import { assignmentDeadline, expiryMessage, isInstantExpired } from '@/lib/instant-expiry';
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-server';
@@ -21,6 +22,8 @@ export async function GET(
     if (error || !booking) {
       return NextResponse.json({ error: 'Job not found' }, { status: 404, headers: cacheHeaders });
     }
+
+    if (isInstantExpired(booking)) return NextResponse.json({ error: expiryMessage }, { status: 410, headers: cacheHeaders });
 
     const queueData = Array.isArray(booking.assignment_queue) ? booking.assignment_queue[0] : booking.assignment_queue;
     const assigned = booking.worker_id === workerId;
@@ -61,6 +64,20 @@ export async function GET(
           ? new Date(Date.parse(booking.updated_at || booking.created_at) + 120000).toISOString()
           : null;
 
+    // Fetch uploaded before/after proof images for this booking
+    const { data: bookingImages } = await supabaseAdmin
+      .from('booking_images')
+      .select('image_url, created_at')
+      .eq('booking_id', id)
+      .order('created_at', { ascending: true });
+
+    const beforeImages = (bookingImages || [])
+      .map((r: any) => String(r.image_url || ''))
+      .filter((u: string) => u.includes('/before_'));
+    const afterImages = (bookingImages || [])
+      .map((r: any) => String(r.image_url || ''))
+      .filter((u: string) => u.includes('/after_') || u.includes('/proof_'));
+
     return NextResponse.json({
       id: booking.id,
       status: booking.status,
@@ -73,8 +90,10 @@ export async function GET(
       started_at: booking.started_at,
       completed_at: booking.completed_at,
       created_at: booking.created_at,
-      expiresAt,
+      expiresAt: expiresAt ? new Date(Math.min(Date.parse(expiresAt), assignmentDeadline(booking))).toISOString() : null,
       manual_offer_id: activeManualOffer?.id || null,
+      before_images: beforeImages,
+      after_images: afterImages,
       total_amount: Number(booking.total_amount),
       notes: booking.notes,
       estimated_earnings: Number((booking.total_amount * 0.85).toFixed(2)),

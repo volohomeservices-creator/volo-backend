@@ -1,3 +1,4 @@
+import { expiryMessage, isInstantExpired } from '@/lib/instant-expiry';
 import { z } from 'zod';
 import { validateBody } from '@/lib/zod-validator';
 import { NextResponse } from 'next/server';
@@ -828,6 +829,7 @@ export async function GET(
       return NextResponse.json({
         id: bookingData.id,
         status: bookingData.status,
+        assignment_expired_at: bookingData.assignment_expired_at,
         booking_type: bookingData.booking_type,
         payment_mode: bookingData.payment_mode,
         address_line: bookingData.address_line,
@@ -1910,7 +1912,12 @@ export async function POST(
         return NextResponse.json({ error: 'Missing parameters' }, { status: 400 });
       }
 
-      // Execute row-locked Postgres Transaction RPC
+      const { data: target, error: targetError } = await supabaseAdmin.from('bookings')
+        .select('booking_type, created_at, status').eq('id', booking_id).maybeSingle();
+      if (targetError) throw targetError;
+      if (!target) return NextResponse.json({ error: 'Booking not found' }, { status: 404 });
+      if (isInstantExpired(target)) return NextResponse.json({ error: expiryMessage }, { status: 410 });
+
       const supabaseAdminAny: any = supabaseAdmin;
       const { data: assignResult, error: assignErr } = await supabaseAdminAny.rpc(
         'manual_assign_worker',
@@ -1973,7 +1980,7 @@ export async function POST(
 
       const { data: currentBooking } = await supabaseAdmin
         .from('bookings')
-        .select('worker_id, customer_id, status')
+        .select('worker_id, customer_id, status, booking_type, created_at')
         .eq('id', booking_id)
         .single();
 
@@ -1981,6 +1988,7 @@ export async function POST(
         return NextResponse.json({ error: 'Booking not found' }, { status: 404 });
       }
 
+      if (isInstantExpired(currentBooking)) return NextResponse.json({ error: expiryMessage }, { status: 410 });
       const old_worker_id = currentBooking.worker_id;
 
       // Execute row-locked Postgres Transaction RPC
@@ -1996,6 +2004,9 @@ export async function POST(
 
       if (reassignErr || !reassignResult) {
         const errMsg = reassignErr?.message || '';
+        if (errMsg.includes('Instant booking expired') || isInstantExpired(currentBooking)) {
+          return NextResponse.json({ error: expiryMessage }, { status: 410 });
+        }
         if (errMsg.includes('WORKER_NOT_AVAILABLE')) {
           return NextResponse.json(
             { error: 'Selected partner must be ONLINE and KYC APPROVED to be assigned.' },
@@ -2038,20 +2049,21 @@ export async function POST(
         }
 
         const nowIso = new Date().toISOString();
+        const { data: assigned, error: updBookingErr } = await supabaseAdmin
+          .from('bookings')
+          .update({ worker_id: new_worker_id, status: 'WORKER_ASSIGNED', updated_at: nowIso })
+          .eq('id', booking_id).eq('status', currentBooking.status).select('id').maybeSingle();
+
+        if (updBookingErr) {
+          return NextResponse.json({ error: updBookingErr.message || 'Reassignment failed' }, { status: 500 });
+        }
+
+        if (!assigned) return NextResponse.json({ error: 'Booking changed. Refresh and try again.' }, { status: 409 });
         if (old_worker_id && old_worker_id !== new_worker_id) {
           await supabaseAdmin
             .from('workers')
             .update({ status: 'ONLINE', updated_at: nowIso })
             .eq('id', old_worker_id);
-        }
-
-        const { error: updBookingErr } = await supabaseAdmin
-          .from('bookings')
-          .update({ worker_id: new_worker_id, status: 'WORKER_ASSIGNED', updated_at: nowIso })
-          .eq('id', booking_id);
-
-        if (updBookingErr) {
-          return NextResponse.json({ error: updBookingErr.message || 'Reassignment failed' }, { status: 500 });
         }
 
         await supabaseAdmin

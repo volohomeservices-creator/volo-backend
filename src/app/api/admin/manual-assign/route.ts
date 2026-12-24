@@ -1,3 +1,4 @@
+import { isInstantExpired } from '@/lib/instant-expiry';
 import { z } from 'zod';
 import { validateBody } from '@/lib/zod-validator';
 import { NextResponse } from 'next/server';
@@ -125,7 +126,12 @@ export async function GET(request: Request) {
     });
 
     // 4. Get Ranked Candidate Workers
-    const candidates = await getManualAssignmentCandidates(bookingId);
+    const { data: booking, error: bookingError } = await supabaseAdmin.from('bookings')
+      .select('status, booking_type, created_at').eq('id', bookingId).maybeSingle();
+    if (bookingError) throw bookingError;
+    const candidates = booking && !isInstantExpired(booking) &&
+      ['PENDING_ASSIGNMENT', 'MANUAL_ASSIGNMENT_REQUIRED'].includes(booking.status)
+      ? await getManualAssignmentCandidates(bookingId) : [];
 
     return NextResponse.json({
       success: true,

@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { requireRole } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-server';
@@ -26,15 +27,36 @@ export async function POST(request: Request) {
     }
 
     const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
+    let buffer: Buffer = Buffer.from(arrayBuffer);
+    const proof = bucket === 'booking-images' && /^booking_([a-f0-9-]{36})\/(before|after)_\d+_\d+\.(webp|jpg)$/.exec(path);
+    if (bucket === 'booking-images' && !proof && !/^temp_[a-zA-Z0-9_-]+\/[a-zA-Z0-9_.-]+$/.test(path)) {
+      return NextResponse.json({ error: 'Invalid booking photo path' }, { status: 400 });
+    }
+    if (proof) {
+      const { user_id } = await requireRole(request, 'worker');
+      const [, id, stage] = proof;
+      const { data } = await supabaseAdmin.from('bookings').select('status')
+        .eq('id', id).eq('worker_id', user_id).maybeSingle();
+      if (data?.status !== (stage === 'before' ? 'ARRIVED' : 'IN_PROGRESS')) {
+        return NextResponse.json({ error: 'Job unavailable for this photo stage' }, { status: 403 });
+      }
+      try {
+        buffer = await sharp(buffer, { limitInputPixels: 50000000 }).rotate()
+          .resize(1280, 1280, { fit: 'inside', withoutEnlargement: true })
+          .webp({ quality: 80 }).toBuffer();
+      } catch {
+        return NextResponse.json({ error: 'Invalid work photo' }, { status: 400 });
+      }
+      path = 'work-proof/' + stage + '_' + Date.now() + '_' + id + '_' + crypto.randomUUID() + '.webp';
+    }
     const contentType = path.toLowerCase().endsWith('.webp') ? 'image/webp' : (file.type || 'image/webp');
 
     const { data: uploadData, error: uploadErr } = await supabaseAdmin.storage
       .from(bucket)
       .upload(path, buffer, {
         contentType,
-        cacheControl: '3600',
-        upsert: true
+        cacheControl: proof ? '0' : '3600',
+        upsert: !proof
       });
 
     if (uploadErr) {

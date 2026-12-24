@@ -1,3 +1,4 @@
+import { liveAssignmentFilter } from '@/lib/instant-expiry';
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-server';
@@ -43,6 +44,7 @@ export async function GET(request: Request) {
         )
       `, { count: 'exact' })
       .eq('status', 'MANUAL_ASSIGNMENT_REQUIRED')
+      .or(liveAssignmentFilter())
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1);
 

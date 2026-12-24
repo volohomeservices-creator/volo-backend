@@ -1,3 +1,5 @@
+import { expiryMessage, isInstantExpired } from '@/lib/instant-expiry';
+import { saveWorkPhotos } from '../../../../_shared/work-photos';
 import { bookingStatusUpdateSchema } from '@/lib/schemas';
 import { validateBody } from '@/lib/zod-validator';
 import { NextResponse } from 'next/server';
@@ -46,6 +48,8 @@ export async function PATCH(
     if (fetchErr || !booking) {
       return NextResponse.json({ error: 'Booking not found.' }, { status: 404 });
     }
+
+    if (isInstantExpired(booking)) return NextResponse.json({ error: expiryMessage }, { status: 410 });
 
     // A. Handle REJECTED case
     if (status === 'REJECTED') {
@@ -227,9 +231,9 @@ export async function PATCH(
           { status: 400 }
         );
       }
-      if (proofUrls.length > 5) {
+      if (proofUrls.length > 10) {
         return NextResponse.json(
-          { error: 'Maximum 5 work completion photos are allowed.' },
+          { error: 'Maximum 10 work completion photos are allowed.' },
           { status: 400 }
         );
       }
@@ -250,6 +254,7 @@ export async function PATCH(
       updateData.completed_at = new Date().toISOString();
     }
 
+    const undo = status === 'COMPLETED' ? await saveWorkPhotos(id, 'after', proofUrls) : undefined;
     const { data: changed, error: bookingUpdateErr } = await supabaseAdmin
       .from('bookings')
       .update(updateData)
@@ -259,24 +264,10 @@ export async function PATCH(
       .select('id')
       .maybeSingle();
 
+    if (bookingUpdateErr || !changed) await undo?.();
     if (bookingUpdateErr) throw bookingUpdateErr;
     if (!changed) {
       return NextResponse.json({ error: 'Job status changed. Refresh and try again.' }, { status: 409 });
-    }
-
-    // Save job verification images (up to 5 photos)
-    if (status === 'COMPLETED' && proofUrls.length > 0) {
-      const { error: imgErr } = await supabaseAdmin
-        .from('booking_images')
-        .insert(
-          proofUrls.map((url) => ({
-            booking_id: id,
-            image_url: url,
-          }))
-        );
-      if (imgErr) {
-        console.error('Failed to save completion images:', imgErr);
-      }
     }
 
     // Update worker status if required
