@@ -107,7 +107,8 @@ export const bookingStatusUpdateSchema = z.object({
   status: z.string().min(1, 'status is required'),
   reason: z.string().max(500).optional().nullable(),
   otp: z.string().optional().nullable(),
-  imageUrl: z.string().optional().nullable()
+  imageUrl: z.string().optional().nullable(),
+  imageUrls: z.array(z.string().min(1)).max(5, 'Maximum 5 work proof photos are allowed').optional().nullable()
 });
 
 // ---------------------------------------------------------

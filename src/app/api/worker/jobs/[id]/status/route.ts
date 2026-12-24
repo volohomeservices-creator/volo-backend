@@ -24,7 +24,17 @@ export async function PATCH(
       return validation.errorResponse;
     }
     const body = validation.data;
-    const { status, imageUrl } = body;
+    const { status, imageUrl, imageUrls } = body;
+    const proofUrls = Array.from(
+      new Set(
+        [
+          ...(Array.isArray(imageUrls) ? imageUrls : []),
+          ...(imageUrl ? [imageUrl] : []),
+        ]
+          .map((u) => (typeof u === 'string' ? u.trim() : ''))
+          .filter(Boolean)
+      )
+    );
 
     // 1. Fetch the booking row
     const { data: booking, error: fetchErr } = await supabaseAdmin
@@ -211,6 +221,18 @@ export async function PATCH(
       if (currentStatus !== 'IN_PROGRESS') {
         return NextResponse.json({ error: 'Cannot complete work before it has started.' }, { status: 400 });
       }
+      if (proofUrls.length === 0) {
+        return NextResponse.json(
+          { error: 'Please upload at least 1 work completion photo before finishing.' },
+          { status: 400 }
+        );
+      }
+      if (proofUrls.length > 5) {
+        return NextResponse.json(
+          { error: 'Maximum 5 work completion photos are allowed.' },
+          { status: 400 }
+        );
+      }
       targetBookingStatus = 'COMPLETED';
       targetWorkerStatus = 'ONLINE';
 
@@ -242,16 +264,18 @@ export async function PATCH(
       return NextResponse.json({ error: 'Job status changed. Refresh and try again.' }, { status: 409 });
     }
 
-    // Save job verification image
-    if (status === 'COMPLETED' && imageUrl) {
+    // Save job verification images (up to 5 photos)
+    if (status === 'COMPLETED' && proofUrls.length > 0) {
       const { error: imgErr } = await supabaseAdmin
         .from('booking_images')
-        .insert({
-          booking_id: id,
-          image_url: imageUrl
-        });
+        .insert(
+          proofUrls.map((url) => ({
+            booking_id: id,
+            image_url: url,
+          }))
+        );
       if (imgErr) {
-        console.error('Failed to save completion image:', imgErr);
+        console.error('Failed to save completion images:', imgErr);
       }
     }
 
