@@ -6,6 +6,14 @@ import { logAuditAction } from './audit';
 import { dispatchNotification, dispatchBulkNotifications } from './notification-dispatcher';
 import { AuditAction, BookingStatus, AssignmentQueueWorker } from '@/types';
 
+const MAX_INITIAL_RADIUS_KM = 5;
+const FINAL_RADIUS_KM = 7;
+
+function alertRadiusKm(value: unknown): number {
+  const km = Number(value);
+  return Number.isFinite(km) && km > 0 ? Math.min(km, MAX_INITIAL_RADIUS_KM) : MAX_INITIAL_RADIUS_KM;
+}
+
 let cachedSystemAdminId: string | null = null;
 
 async function getSystemAdminId(): Promise<string> {
@@ -32,53 +40,14 @@ async function getSystemAdminId(): Promise<string> {
   return 'system-admin-fallback';
 }
 
-/**
- * Starts the assignment process for a given booking.
- * Excludes any rejectors, partitions eligible workers into groups,
- * and starts broadcasting to the first group.
- */
-export async function startAssignment(bookingId: string): Promise<string> {
-  console.log(`[Assignment Engine] Starting assignment for booking ${bookingId}`);
-
-  // 1. Fetch booking by id
-  const { data: booking, error: bookingErr } = await supabaseAdmin
-    .from('bookings')
-    .select(`
-      id,
-      status, booking_type, created_at,
-      lat,
-      lng,
-      payment_mode, customer_id, total_amount, ${paymentFields},
-      service_item_id,
-      service_items (
-        category_id,
-        skill_tag
-      )
-    `)
-    .eq('id', bookingId)
-    .single();
-
-  if (bookingErr || !booking) {
-    throw new Error(`Booking ${bookingId} not found`);
-  }
-
-  if (isInstantExpired(booking)) return 'EXPIRED';
-  if (booking.status !== 'PENDING_ASSIGNMENT') {
-    throw new Error(`Booking ${bookingId} is in status ${booking.status}, cannot start auto-assignment`);
-  }
-
-  requireBookingPayment(booking);
-  const categoryId = (booking as any).service_items?.category_id || null;
-  const skillTag = (booking as any).service_items?.skill_tag || null;
-
-  // 2. Get search radius from platform_settings
-  const { data: radiusData } = await supabaseAdmin
-    .from('platform_settings')
-    .select('value')
-    .eq('key', 'search_radius_km')
-    .single();
-  const radiusKm = radiusData ? parseFloat(radiusData.value) : 30;
-
+async function findAlertWorkers(
+  bookingId: string,
+  booking: { lat: number; lng: number; payment_mode: string },
+  categoryId: string | null,
+  skillTag: string | null,
+  radiusKm: number,
+  excluded = new Set<string>()
+) {
   // 3. Find nearby eligible workers
   const { data: workers, error: rpcErr } = await supabaseAdmin.rpc(
     'find_nearby_eligible_workers',
@@ -99,11 +68,11 @@ export async function startAssignment(bookingId: string): Promise<string> {
   }
 
   let typedWorkers = (workers || []) as AssignmentQueueWorker[];
+  typedWorkers = typedWorkers.filter(w => w.distance_km <= radiusKm && !excluded.has(w.worker_id));
 
   // 4. Before falling back to MANUAL_ASSIGNMENT_REQUIRED, check for nearby ONLINE + KYC APPROVED
   //    Partners matching category & required skill whose Android GPS went stale while app was closed/idle.
   //    If found, automatically trigger the 2-minute broadcast offer to them FIRST instead of jumping straight to manual!
-  let usedStaleGpsFallback = false;
   if (typedWorkers.length === 0) {
     try {
       const { data: candidateWorkers } = await supabaseAdmin
@@ -173,7 +142,7 @@ export async function startAssignment(bookingId: string): Promise<string> {
           const loc = Array.isArray((w as any).worker_live_locations) ? (w as any).worker_live_locations[0] : (w as any).worker_live_locations;
           if (!loc || loc.latitude == null || loc.longitude == null) continue;
           const d = distKm(Number(booking.lat), Number(booking.lng), Number(loc.latitude), Number(loc.longitude));
-          if (d <= radiusKm) {
+          if (d <= radiusKm && !excluded.has(w.id)) {
             staleMatches.push({ worker_id: w.id, distance_km: Number(d.toFixed(2)) });
           }
         }
@@ -182,12 +151,68 @@ export async function startAssignment(bookingId: string): Promise<string> {
       if (staleMatches.length > 0) {
         staleMatches.sort((a, b) => a.distance_km - b.distance_km);
         typedWorkers = staleMatches;
-        usedStaleGpsFallback = true;
         console.log(`[Assignment Engine] Auto-broadcasting booking ${bookingId} to ${staleMatches.length} nearby ONLINE Partner(s) with stale GPS before manual fallback.`);
       }
     } catch (wakeErr) {
       console.warn('[Assignment Engine] Stale-GPS auto-trigger check skipped:', wakeErr);
     }
+  }
+
+  return typedWorkers;
+}
+
+/**
+ * Starts the assignment process for a given booking.
+ * Excludes any rejectors, partitions eligible workers into groups,
+ * and starts broadcasting to the first group.
+ */
+export async function startAssignment(bookingId: string): Promise<string> {
+  console.log(`[Assignment Engine] Starting assignment for booking ${bookingId}`);
+
+  // 1. Fetch booking by id
+  const { data: booking, error: bookingErr } = await supabaseAdmin
+    .from('bookings')
+    .select(`
+      id,
+      status, booking_type, created_at,
+      lat,
+      lng,
+      payment_mode, customer_id, total_amount, ${paymentFields},
+      service_item_id,
+      service_items (
+        category_id,
+        skill_tag
+      )
+    `)
+    .eq('id', bookingId)
+    .single();
+
+  if (bookingErr || !booking) {
+    throw new Error(`Booking ${bookingId} not found`);
+  }
+
+  if (isInstantExpired(booking)) return 'EXPIRED';
+  if (booking.status !== 'PENDING_ASSIGNMENT') {
+    throw new Error(`Booking ${bookingId} is in status ${booking.status}, cannot start auto-assignment`);
+  }
+
+  requireBookingPayment(booking);
+  const categoryId = (booking as any).service_items?.category_id || null;
+  const skillTag = (booking as any).service_items?.skill_tag || null;
+
+  // 2. Get search radius from platform_settings
+  const { data: radiusData } = await supabaseAdmin
+    .from('platform_settings')
+    .select('value')
+    .eq('key', 'search_radius_km')
+    .single();
+  const radiusKm = alertRadiusKm(radiusData?.value);
+
+  let firstGroup = 1;
+  let typedWorkers = await findAlertWorkers(bookingId, booking, categoryId, skillTag, radiusKm);
+  if (!typedWorkers.length) {
+    firstGroup = 2;
+    typedWorkers = await findAlertWorkers(bookingId, booking, categoryId, skillTag, FINAL_RADIUS_KM);
   }
 
   // 4b. Only transition to MANUAL_ASSIGNMENT_REQUIRED when zero nearby eligible/online Partners exist
@@ -240,7 +265,7 @@ export async function startAssignment(bookingId: string): Promise<string> {
     .from('assignment_queue')
     .upsert({
       booking_id: bookingId,
-      current_group: 1,
+      current_group: firstGroup,
       group_workers: group1,
       all_notified_workers: group1.map(w => w.worker_id),
       status: 'BROADCASTING',
@@ -257,7 +282,7 @@ export async function startAssignment(bookingId: string): Promise<string> {
     throw new Error('Failed to create assignment queue entry');
   }
 
-  // 7. Broadcast to Group 1
+  // 7. Broadcast to the first nonempty group
   await broadcastToGroup(bookingId, group1, expiresAt);
 
   // 8. Log Audit
@@ -436,60 +461,22 @@ export async function advanceAssignment(queueId: string): Promise<string> {
   }
 
   requireBookingPayment(booking);
-  // 4. If current_group < 3, calculate next group and advance
-  if (queue.current_group < 3) {
-    const nextGroup = (queue.current_group + 1) as 1 | 2 | 3;
-
-    // Get search radius
-    const { data: radiusData } = await supabaseAdmin
-      .from('platform_settings')
-      .select('value')
-      .eq('key', 'search_radius_km')
-      .single();
-    const radiusKm = radiusData ? parseFloat(radiusData.value) : 30;
-    const categoryId = (booking as any).service_items?.category_id || null;
-    const skillTag = (booking as any).service_items?.skill_tag || null;
-
-    // Query nearby eligible workers again
-    const { data: workers } = await supabaseAdmin.rpc(
-      'find_nearby_eligible_workers',
-      {
-        p_lat: booking.lat,
-        p_lng: booking.lng,
-        p_radius_km: radiusKm,
-        p_service_category_id: categoryId,
-        p_booking_id: queue.booking_id,
-        p_payment_mode: booking.payment_mode,
-        p_skill_tag: skillTag
-      }
+  // Only one expansion. Never repeat an offer to the same partner.
+  if (queue.current_group === 1) {
+    const checkGroupWorkers = await findAlertWorkers(
+      queue.booking_id, booking, (booking as any).service_items?.category_id || null,
+      (booking as any).service_items?.skill_tag || null, FINAL_RADIUS_KM,
+      new Set<string>(queue.all_notified_workers || [])
     );
 
-    const typedWorkers = (workers || []) as AssignmentQueueWorker[];
-    const notifiedSet = new Set<string>(queue.all_notified_workers || []);
-
-    // Loop through groups until we find workers to notify
-    let checkGroup = nextGroup;
-    let checkGroupWorkers: AssignmentQueueWorker[] = [];
-
-    while (checkGroup <= 3) {
-      // Notify all currently eligible workers who haven't been notified yet
-      let rawGroupWorkers = typedWorkers;
-      
-      checkGroupWorkers = rawGroupWorkers.filter(w => !notifiedSet.has(w.worker_id));
-      if (checkGroupWorkers.length > 0) {
-        break;
-      }
-      checkGroup++;
-    }
-
-    if (checkGroup <= 3 && checkGroupWorkers.length > 0) {
+    if (checkGroupWorkers.length > 0) {
       const newAllNotified = [...(queue.all_notified_workers || []), ...checkGroupWorkers.map(w => w.worker_id)];
       const expiresAt = new Date(Date.now() + 120000).toISOString(); // 2m (120s)
 
       const { data: advanced } = await supabaseAdmin
         .from('assignment_queue')
         .update({
-          current_group: checkGroup,
+          current_group: 2,
           group_workers: checkGroupWorkers,
           all_notified_workers: newAllNotified,
           status: 'BROADCASTING',
@@ -505,7 +492,7 @@ export async function advanceAssignment(queueId: string): Promise<string> {
     }
   }
 
-  // 5. If current_group was 3, or if no workers found in subsequent groups
+  // 5. The final round expired or no new partners were available
   console.log(`[Assignment Engine] All groups exhausted for booking ${queue.booking_id}. Reverting to manual assignment.`);
 
   await supabaseAdmin
