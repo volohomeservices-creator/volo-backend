@@ -1,3 +1,4 @@
+import { paymentFields, requireBookingPayment } from './booking-payment';
 import { isInstantExpired } from './instant-expiry';
 import 'server-only';
 import { supabaseAdmin } from './supabase-server';
@@ -47,7 +48,7 @@ export async function startAssignment(bookingId: string): Promise<string> {
       status, booking_type, created_at,
       lat,
       lng,
-      payment_mode,
+      payment_mode, customer_id, total_amount, ${paymentFields},
       service_item_id,
       service_items (
         category_id,
@@ -66,6 +67,7 @@ export async function startAssignment(bookingId: string): Promise<string> {
     throw new Error(`Booking ${bookingId} is in status ${booking.status}, cannot start auto-assignment`);
   }
 
+  requireBookingPayment(booking);
   const categoryId = (booking as any).service_items?.category_id || null;
   const skillTag = (booking as any).service_items?.skill_tag || null;
 
@@ -409,7 +411,7 @@ export async function advanceAssignment(queueId: string): Promise<string> {
   // 3. Verify linked booking is still PENDING_ASSIGNMENT
   const { data: booking, error: bookingErr } = await supabaseAdmin
     .from('bookings')
-    .select('status, booking_type, created_at, lat, lng, payment_mode, service_items(category_id, skill_tag)')
+    .select('status, booking_type, created_at, lat, lng, payment_mode, customer_id, total_amount, service_items(category_id, skill_tag),' + paymentFields)
     .eq('id', queue.booking_id)
     .single();
 
@@ -433,6 +435,7 @@ export async function advanceAssignment(queueId: string): Promise<string> {
     return 'ALREADY_ASSIGNED';
   }
 
+  requireBookingPayment(booking);
   // 4. If current_group < 3, calculate next group and advance
   if (queue.current_group < 3) {
     const nextGroup = (queue.current_group + 1) as 1 | 2 | 3;

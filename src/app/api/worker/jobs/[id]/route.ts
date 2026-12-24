@@ -1,3 +1,4 @@
+import { paymentFields, requireBookingPayment } from '@/lib/booking-payment';
 import { assignmentDeadline, expiryMessage, isInstantExpired } from '@/lib/instant-expiry';
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
@@ -15,7 +16,7 @@ export async function GET(
 
     const { data: booking, error } = await supabaseAdmin
       .from('bookings')
-      .select('*, service_items(*), customer:users!bookings_customer_id_fkey(*), assignment_queue(status, group_expires_at, group_workers)')
+      .select('*,' + paymentFields + ', service_items(*), customer:users!bookings_customer_id_fkey(*), assignment_queue(status, group_expires_at, group_workers)')
       .eq('id', id)
       .single();
 
@@ -56,6 +57,7 @@ export async function GET(
       return NextResponse.json({ error: 'Access denied' }, { status: 403, headers: cacheHeaders });
     }
 
+    requireBookingPayment(booking);
     const expiresAt = activeManualOffer
       ? activeManualOffer.expires_at
       : offered

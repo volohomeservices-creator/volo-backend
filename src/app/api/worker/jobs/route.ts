@@ -1,3 +1,4 @@
+import { paymentFields, canDispatch } from '@/lib/booking-payment';
 import { liveAssignmentFilter } from '@/lib/instant-expiry';
 import { after, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
@@ -54,14 +55,14 @@ export async function GET(request: Request) {
           .eq('worker_id', workerId),
         supabaseAdmin
           .from('bookings')
-          .select('*, service_items(name, category_id), customer:users!bookings_customer_id_fkey(full_name)')
+          .select('*,' + paymentFields + ', service_items(name, category_id), customer:users!bookings_customer_id_fkey(full_name)')
           .eq('status', 'WORKER_ASSIGNED')
           .or(liveAssignmentFilter())
           .eq('worker_id', workerId),
         supabaseAdmin
           .from('bookings')
           .select(`
-          *,
+          *, ${paymentFields},
           service_items(name, category_id),
           customer:users!bookings_customer_id_fkey(full_name),
           assignment_queue!inner(status, group_workers, group_expires_at)
@@ -125,7 +126,7 @@ export async function GET(request: Request) {
       const mergedBookings = [
         ...filteredManualBookings,
         ...eligibleBroadcastBookings
-      ];
+      ].filter(canDispatch);
 
       // F. Map and sort by distance
       const jobs = mergedBookings.map((b: any) => {
@@ -157,7 +158,7 @@ export async function GET(request: Request) {
       const now = new Date().toISOString();
       const { data: bookings, error: bookingsErr } = await supabaseAdmin
         .from('bookings')
-        .select('*, service_items(name), customer:users!bookings_customer_id_fkey(full_name)')
+        .select('*,' + paymentFields + ', service_items(name), customer:users!bookings_customer_id_fkey(full_name)')
         .eq('worker_id', workerId)
         .eq('status', 'WORKER_ACCEPTED')
         .not('scheduled_at', 'is', null)
@@ -166,7 +167,7 @@ export async function GET(request: Request) {
 
       if (bookingsErr) throw bookingsErr;
 
-      const jobs = (bookings || []).map((b: any) => ({
+      const jobs = (bookings || []).filter(canDispatch).map((b: any) => ({
         id: b.id,
         booking_code: b.booking_code || `#BK${b.id.substring(0, 8).toUpperCase()}`,
         booking_type: b.booking_type || 'SCHEDULED',
@@ -185,7 +186,7 @@ export async function GET(request: Request) {
       // In-progress, on the way, arrived, or instant jobs accepted for immediate fulfillment
       const { data: bookings, error: bookingsErr } = await supabaseAdmin
         .from('bookings')
-        .select('*, service_items(name), customer:users!bookings_customer_id_fkey(full_name, phone)')
+        .select('*,' + paymentFields + ', service_items(name), customer:users!bookings_customer_id_fkey(full_name, phone)')
         .eq('worker_id', workerId)
         .in('status', ['WORKER_ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS'])
         .order('updated_at', { ascending: false });
@@ -194,7 +195,7 @@ export async function GET(request: Request) {
 
       const now = new Date();
       // Filter out future scheduled bookings from active jobs
-      const activeBookings = (bookings || []).filter((b: any) => {
+      const activeBookings = (bookings || []).filter(canDispatch).filter((b: any) => {
         if (b.status === 'WORKER_ACCEPTED' && b.scheduled_at && new Date(b.scheduled_at) > now) {
           return false; // This is upcoming, not active
         }

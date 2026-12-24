@@ -125,11 +125,13 @@ describe('payment-service', () => {
           worker_id: 'worker-123',
           total_amount: 100,
           payment_mode: 'ONLINE',
+          payments: [{ id: 'payment', customer_id: 'cust-123', payment_mode: 'ONLINE', status: 'SUCCESS', amount: 100, razorpay_payment_id: 'pay_test', razorpay_order_id: 'order_test' }],
           service_items: { category_id: 'cat-123' }
         },
         error: null
       });
 
+      mockChain.maybeSingle.mockResolvedValueOnce({ data: { id: 'payment' }, error: null });
       // 2. Payments update, ledger insert mock
       mockChain._resolvedValue = { data: null, error: null };
 

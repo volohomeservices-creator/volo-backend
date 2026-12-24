@@ -1,3 +1,4 @@
+import { paymentFields, requireBookingPayment } from '@/lib/booking-payment';
 import { saveWorkPhotos } from '../../../../_shared/work-photos';
 import { z } from 'zod';
 import { validateBody } from '@/lib/zod-validator';
@@ -26,7 +27,7 @@ export async function POST(
     // 1. Fetch booking row
     const { data: booking, error: fetchErr } = await supabaseAdmin
       .from('bookings')
-      .select('*')
+      .select('*,' + paymentFields)
       .eq('id', id)
       .single();
 
@@ -43,6 +44,7 @@ export async function POST(
       return NextResponse.json({ error: 'OTP verification is only allowed after marking arrived.' }, { status: 400 });
     }
 
+    requireBookingPayment(booking);
     // 3. Verify OTP code
     if (booking.otp !== String(otp)) {
       return NextResponse.json({ error: 'Invalid OTP code. Please verify and submit again.' }, { status: 400 });

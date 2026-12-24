@@ -1,3 +1,4 @@
+import { customerBooking, paymentFields } from '@/lib/booking-payment';
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-server';
@@ -12,7 +13,7 @@ export async function GET(request: Request) {
     // Fetch user details, bookings, and reviews simultaneously in parallel
     const [
       { data: user, error: userErr },
-      { data: bookings, error: bookingsErr },
+      { data: rawBookings, error: bookingsErr },
       { data: reviews, error: reviewsErr },
       { data: defaultAddr },
       { data: promos }
@@ -24,7 +25,7 @@ export async function GET(request: Request) {
         .single(),
       supabaseAdmin
         .from('bookings')
-        .select('id, customer_id, worker_id, service_item_id, booking_type, payment_mode, status, address_line, lat, lng, scheduled_at, started_at, completed_at, total_amount, notes, otp, created_at, updated_at, service_items(name), workers(users(full_name), worker_live_locations_approx(latitude, longitude))')
+        .select(paymentFields + ',id, customer_id, worker_id, service_item_id, booking_type, payment_mode, status, address_line, lat, lng, scheduled_at, started_at, completed_at, total_amount, notes, otp, created_at, updated_at, service_items(name), workers(users(full_name), worker_live_locations_approx(latitude, longitude))')
         .eq('customer_id', customerId)
         .order('created_at', { ascending: false }),
       supabaseAdmin
@@ -53,6 +54,7 @@ export async function GET(request: Request) {
     if (bookingsErr) throw bookingsErr;
     if (reviewsErr) throw reviewsErr;
 
+    const bookings = (rawBookings || []).map(customerBooking);
     // Calculate metrics
     const totalBookings = bookings.length;
     const completedBookings = bookings.filter(b => b.status === 'COMPLETED').length;

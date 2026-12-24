@@ -1,3 +1,4 @@
+import { customerBooking, paymentFields } from '@/lib/booking-payment';
 import { bookingCreateSchema } from '@/lib/schemas';
 import { validateBody } from '@/lib/zod-validator';
 import { NextResponse } from 'next/server';
@@ -23,14 +24,14 @@ export async function GET(request: Request) {
     // Fetch active bookings (not completed and not cancelled)
     const { data: bookings, error } = await supabaseAdmin
       .from('bookings')
-      .select('*, service_items(name, description, base_price, estimated_mins), workers(users(full_name, phone))')
+      .select('*,' + paymentFields + ', service_items(name, description, base_price, estimated_mins), workers(users(full_name, phone))')
       .eq('customer_id', customerId)
       .not('status', 'in', '("COMPLETED","CANCELLED")')
       .order('created_at', { ascending: false });
 
     if (error) throw error;
 
-    return NextResponse.json({ bookings: bookings || [] });
+    return NextResponse.json({ bookings: (bookings || []).map(customerBooking) });
   } catch (error: any) {
     console.error('Error fetching customer active bookings:', error.message || error);
     return NextResponse.json(

@@ -1,3 +1,4 @@
+import { settlementBooking, canSettle } from '@/lib/booking-payment';
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
 import { calculateWorkerSettlement } from '@/lib/settlement-engine';
@@ -27,7 +28,7 @@ export async function GET(request: Request) {
 
     const { data: history } = await supabaseAdmin
       .from('settlement_ledger')
-      .select('*, settlement_batches(batch_reference, status)')
+      .select('*, settlement_batches(batch_reference, status),' + settlementBooking)
       .eq('worker_id', session.user_id)
       .order('created_at', { ascending: false })
       .limit(20);
@@ -43,7 +44,7 @@ export async function GET(request: Request) {
         ready_for_payout_amount: 0,
         paid_amount: 0
       },
-      history: history || []
+      history: (history || []).filter(canSettle).map(({ booking, ...row }) => row)
     }, { headers: cacheHeaders });
 
   } catch (error: any) {

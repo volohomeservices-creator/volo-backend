@@ -1,3 +1,4 @@
+import { paymentFields, requireBookingPayment } from '@/lib/booking-payment';
 import sharp from 'sharp';
 import { requireRole } from '@/lib/auth';
 import { NextResponse } from 'next/server';
@@ -35,11 +36,12 @@ export async function POST(request: Request) {
     if (proof) {
       const { user_id } = await requireRole(request, 'worker');
       const [, id, stage] = proof;
-      const { data } = await supabaseAdmin.from('bookings').select('status')
+      const { data } = await supabaseAdmin.from('bookings').select('status, payment_mode, total_amount, customer_id,' + paymentFields)
         .eq('id', id).eq('worker_id', user_id).maybeSingle();
       if (data?.status !== (stage === 'before' ? 'ARRIVED' : 'IN_PROGRESS')) {
         return NextResponse.json({ error: 'Job unavailable for this photo stage' }, { status: 403 });
       }
+      requireBookingPayment(data);
       try {
         buffer = await sharp(buffer, { limitInputPixels: 50000000 }).rotate()
           .resize(1280, 1280, { fit: 'inside', withoutEnlargement: true })

@@ -41,9 +41,19 @@ export async function POST(request: Request) {
     // Process event data
     logger.info('[Razorpay Webhook] Event verified and received successfully', { event: payload?.event });
 
+    if (payload?.event === 'payment.failed') {
+      const order = payload.payload?.payment?.entity?.order_id;
+      if (order) {
+        const { error } = await supabaseAdmin.from('payments').update({ status: 'FAILED' })
+          .eq('razorpay_order_id', order).eq('status', 'PENDING');
+        if (error) throw error;
+      }
+    }
+
     if (payload?.event === 'payment.captured' || payload?.event === 'order.paid') {
       const paymentEntity = payload.payload?.payment?.entity;
-      if (paymentEntity && paymentEntity.order_id) {
+      if (paymentEntity?.order_id && paymentEntity.id && paymentEntity.status === 'captured'
+          && paymentEntity.currency === 'INR' && Number.isSafeInteger(paymentEntity.amount) && paymentEntity.amount > 0) {
         const orderId = paymentEntity.order_id;
         const paymentId = paymentEntity.id;
 
@@ -54,10 +64,12 @@ export async function POST(request: Request) {
           .from('payments')
           .update({
             status: 'SUCCESS',
+            paid_at: new Date().toISOString(),
             razorpay_payment_id: paymentId,
             razorpay_signature: signature
           })
           .eq('razorpay_order_id', orderId)
+          .eq('amount', paymentEntity.amount / 100).eq('payment_mode', 'ONLINE')
           .neq('status', 'SUCCESS').neq('status', 'REFUNDED')
           .select('id, booking_id')
           .single();

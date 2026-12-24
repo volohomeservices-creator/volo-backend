@@ -1,3 +1,4 @@
+import { canDispatch, paymentFields } from '@/lib/booking-payment';
 import { z } from 'zod';
 import { validateBody } from '@/lib/zod-validator';
 import { NextResponse } from 'next/server';
@@ -17,14 +18,14 @@ export async function GET(request: Request) {
     const dateTo = searchParams.get('date_to') || '';
 
     const [
-      { data: bookings, error },
+      { data: allBookings, error },
       walletRes,
       { data: txns },
       { data: recentCompletedBookings }
     ] = await Promise.all([
       supabaseAdmin
         .from('bookings')
-        .select('id, total_amount, completed_at')
+        .select('id, total_amount, completed_at, customer_id, payment_mode,' + paymentFields)
         .eq('worker_id', workerId)
         .eq('status', 'COMPLETED'),
       supabaseAdmin
@@ -40,7 +41,7 @@ export async function GET(request: Request) {
         .limit(20),
       supabaseAdmin
         .from('bookings')
-        .select('id, total_amount, completed_at, service_items(name)')
+        .select('id, total_amount, completed_at, customer_id, payment_mode, service_items(name),' + paymentFields)
         .eq('worker_id', workerId)
         .eq('status', 'COMPLETED')
         .order('completed_at', { ascending: false })
@@ -48,6 +49,7 @@ export async function GET(request: Request) {
     ]);
 
     if (error) throw error;
+    const bookings = (allBookings || []).filter(canDispatch);
 
     const now = new Date();
     let startDate = startOfWeek(now, { weekStartsOn: 1 }); // Default to week
@@ -153,7 +155,7 @@ export async function GET(request: Request) {
 
     // Fetch last 20 wallet transactions or fallback to completed bookings
 
-    const bookingTxns = (recentCompletedBookings || []).map((b: any) => ({
+    const bookingTxns = (recentCompletedBookings || []).filter(canDispatch).map((b: any) => ({
       id: b.id,
       title: b.service_items?.name || 'Completed Service',
       amount: Number((b.total_amount * 0.85).toFixed(2)),

@@ -18,7 +18,8 @@ const params = Promise.resolve({ id });
 const url = (path: string) => 'https://example.org/booking-images/' + path;
 const photo = (stage: string, time = Date.now()) => stage + '_' + time + '_' + id + '_' + crypto.randomUUID() + '.webp';
 let status: string;
-const booking = () => ({ data: { id, status, worker_id: 'worker', otp: '1234' } });
+let mode: string;
+const booking = () => ({ data: { id, status, payment_mode: mode, worker_id: 'worker', otp: '1234' } });
 const db = {
   select: () => db, eq: () => db, single: booking, maybeSingle: vi.fn(booking),
   update: vi.fn(() => db), insert: vi.fn(), delete: () => db, in: vi.fn(),
@@ -33,6 +34,7 @@ const bucket = {
 beforeEach(() => {
   vi.clearAllMocks();
   status = 'ARRIVED';
+  mode = 'COD';
   db.insert.mockResolvedValue({});
   db.in.mockResolvedValue({});
   bucket.info.mockResolvedValue({ data: { contentType: 'image/webp', size: 20 } });
@@ -63,6 +65,12 @@ for (const stage of ['before', 'after']) {
       }
       bucket.info.mockResolvedValueOnce({ error: 'missing' });
       expect((await submit([valid])).status).toBe(400);
+      expect(db.update).not.toHaveBeenCalled();
+    });
+    it('blocks unpaid online work before storing proof or changing status', async () => {
+      mode = 'ONLINE';
+      expect((await submit(photos(1))).status).toBe(409);
+      expect(db.insert).not.toHaveBeenCalled();
       expect(db.update).not.toHaveBeenCalled();
     });
     it('blocks status changes when proof cannot be saved', async () => {

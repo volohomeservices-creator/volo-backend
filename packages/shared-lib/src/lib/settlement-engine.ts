@@ -1,3 +1,4 @@
+import { settlementBooking, canSettle } from './booking-payment';
 import 'server-only';
 import { supabaseAdmin } from './supabase-server';
 import { AuditAction } from '@/types';
@@ -21,7 +22,7 @@ export function decryptBankAccount(text: string) {
 export async function calculateWorkerSettlement(workerId: string) {
   const { data: ledger, error } = await supabaseAdmin
     .from('settlement_ledger')
-    .select('gross_amount, commission_amount, net_amount, status')
+    .select('worker_id, gross_amount, commission_amount, net_amount, status,' + settlementBooking)
     .eq('worker_id', workerId);
 
   if (error || !ledger) return null;
@@ -34,7 +35,7 @@ export async function calculateWorkerSettlement(workerId: string) {
   let ready_for_payout_amount = 0;
   let paid_amount = 0;
 
-  ledger.forEach(entry => {
+  ledger.filter(canSettle).forEach(entry => {
     gross_earnings += Number(entry.gross_amount || 0);
     commission += Number(entry.commission_amount || 0);
     net_earnings += Number(entry.net_amount || 0);
@@ -64,12 +65,13 @@ export async function calculateWorkerSettlement(workerId: string) {
 export async function generateSettlementBatch(batchType: string = 'WEDNESDAY') {
   try {
     // 1. Fetch all PENDING settlements
-    const { data: pendingSettlements, error: fetchErr } = await supabaseAdmin
+    const { data: candidates, error: fetchErr } = await supabaseAdmin
       .from('settlement_ledger')
-      .select('id, worker_id, gross_amount, commission_amount, net_amount')
+      .select('id, worker_id, gross_amount, commission_amount, net_amount,' + settlementBooking)
       .eq('status', 'PENDING');
 
     if (fetchErr) throw fetchErr;
+    const pendingSettlements = (candidates || []).filter(canSettle);
     if (!pendingSettlements || pendingSettlements.length === 0) {
       return { success: true, message: 'No pending settlements found.' };
     }

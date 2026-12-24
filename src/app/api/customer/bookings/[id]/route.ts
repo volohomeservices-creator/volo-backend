@@ -1,3 +1,4 @@
+import { customerBooking, paymentFields, canDispatch, capturedPayment } from '@/lib/booking-payment';
 import { isInstantExpired } from '@/lib/instant-expiry';
 import { z } from 'zod';
 import { validateBody } from '@/lib/zod-validator';
@@ -27,7 +28,7 @@ export async function GET(
     let bookingQuery = supabaseAdmin
       .from('bookings')
       .select(`
-        id, customer_id, worker_id, service_item_id, booking_type, payment_mode, status, 
+        ${paymentFields}, id, customer_id, worker_id, service_item_id, booking_type, payment_mode, status, 
         address_line, lat, lng, scheduled_at, started_at, completed_at, total_amount, 
         service_amount, platform_fee, taxable_amount, tax_amount, tax_percentage, tax_type, pricing_config_version, platform_fee_percentage, platform_fee_type,
         notes, otp, created_at, updated_at,
@@ -54,7 +55,7 @@ export async function GET(
     }
 
     // Check if auto-assignment broadcast has expired without captain approval
-    if (booking.status === 'PENDING_ASSIGNMENT' && !booking.worker_id && !isInstantExpired(booking)) {
+    if (canDispatch(booking) && booking.status === 'PENDING_ASSIGNMENT' && !booking.worker_id && !isInstantExpired(booking)) {
       const { data: queue } = await supabaseAdmin
         .from('assignment_queue')
         .select('*')
@@ -136,7 +137,7 @@ export async function GET(
       .maybeSingle();
 
     return NextResponse.json({
-      booking,
+      booking: customerBooking(booking),
       slug,
       images: imageUrls,
       routeSnapshot: routeSnapshot || null
@@ -173,7 +174,7 @@ export async function PATCH(
     // Verify ownership
     let fetchQuery = supabaseAdmin
       .from('bookings')
-      .select('id, customer_id, status, created_at, total_amount, payment_mode, worker_id');
+      .select('id, customer_id, status, created_at, total_amount, payment_mode, worker_id,' + paymentFields);
 
     if (identifier.isUuid && identifier.fullUuid) {
       fetchQuery = fetchQuery.eq('id', identifier.fullUuid);
@@ -213,7 +214,7 @@ export async function PATCH(
       updates.status = 'CANCELLED';
 
       // Late cancellation fee operations are disabled across the platform (0 fee deducted, 100% full refund)
-      if (booking.payment_mode === 'ONLINE' || booking.payment_mode === 'WALLET') {
+      if (capturedPayment(booking)) {
         shouldRefund = true;
         refundAmount = Number(booking.total_amount);
       }

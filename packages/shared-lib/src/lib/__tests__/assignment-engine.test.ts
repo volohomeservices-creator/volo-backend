@@ -72,7 +72,7 @@ describe('assignment-engine', () => {
     it('updates booking to MANUAL_ASSIGNMENT_REQUIRED if no workers found', async () => {
       // 1. Fetch booking
       mockQueries.single.mockResolvedValueOnce({
-        data: { id: 'booking-123', status: 'PENDING_ASSIGNMENT', lat: 10, lng: 10, payment_mode: 'ONLINE', service_item_id: 'si-1' },
+        data: { id: 'booking-123', status: 'PENDING_ASSIGNMENT', lat: 10, lng: 10, payment_mode: 'ONLINE', total_amount: 100, customer_id: 'c', payments: [{ customer_id: 'c', payment_mode: 'ONLINE', status: 'SUCCESS', amount: 100, razorpay_payment_id: 'pay_test', razorpay_order_id: 'order_test' }], service_item_id: 'si-1' },
         error: null
       });
 

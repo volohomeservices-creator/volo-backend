@@ -1,3 +1,4 @@
+import { capturedPayment, paymentFields } from '@/lib/booking-payment';
 import { z } from 'zod';
 import { validateBody } from '@/lib/zod-validator';
 import { NextResponse } from 'next/server';
@@ -20,7 +21,7 @@ export async function POST(
     // Fetch booking
     const { data: booking, error: fetchErr } = await supabaseAdmin
       .from('bookings')
-      .select('id, status, customer_id, total_amount, worker_id')
+      .select('id, status, customer_id, total_amount, worker_id, payment_mode,' + paymentFields)
       .eq('id', bookingId)
       .single();
 
@@ -33,16 +34,21 @@ export async function POST(
       return NextResponse.json({ error: `Cannot cancel a booking with status ${booking.status}` }, { status: 400 });
     }
 
+    if (refund_to_wallet && !capturedPayment(booking)) {
+      return NextResponse.json({ error: 'No confirmed online payment to refund.' }, { status: 409 });
+    }
+
     // Cancel the booking
-    const { error: updateErr } = await supabaseAdmin
+    const { data: changed, error: updateErr } = await supabaseAdmin
       .from('bookings')
       .update({
         status: 'CANCELLED',
         updated_at: new Date().toISOString(),
       })
-      .eq('id', bookingId);
+      .eq('id', bookingId).eq('status', booking.status).select('id').maybeSingle();
 
     if (updateErr) throw updateErr;
+    if (!changed) return NextResponse.json({ error: 'Booking changed.' }, { status: 409 });
 
     // Refund to wallet if requested
     if (refund_to_wallet && booking.customer_id && booking.total_amount) {

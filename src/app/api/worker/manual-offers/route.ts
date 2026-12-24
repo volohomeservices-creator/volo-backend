@@ -1,3 +1,4 @@
+import { paymentFields, canDispatch } from '@/lib/booking-payment';
 import { isInstantExpired, assignmentDeadline } from '@/lib/instant-expiry';
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
@@ -38,7 +39,7 @@ export async function GET(request: Request) {
           created_at,
           booking:bookings!inner (
             id,
-            status, booking_type, created_at,
+            status, booking_type, created_at, customer_id, payment_mode, ${paymentFields},
             address_line,
             lat,
             lng,
@@ -69,7 +70,7 @@ export async function GET(request: Request) {
     }
 
     // 3. Map offers and calculate distance
-    const activeOffers = (offers || []).filter(o => !isInstantExpired(o.booking)).map((o: any) => {
+    const activeOffers = (offers || []).filter(o => canDispatch(o.booking) && !isInstantExpired(o.booking)).map((o: any) => {
       let distance = 0.0;
       const b = o.booking;
       if (current_lat !== null && current_lng !== null && b?.lat !== null && b?.lng !== null) {

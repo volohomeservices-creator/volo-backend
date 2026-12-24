@@ -1,3 +1,4 @@
+import { paymentFields, canDispatch } from '@/lib/booking-payment';
 import { isInstantExpired } from '@/lib/instant-expiry';
 import { z } from 'zod';
 import { validateBody } from '@/lib/zod-validator';
@@ -127,9 +128,9 @@ export async function GET(request: Request) {
 
     // 4. Get Ranked Candidate Workers
     const { data: booking, error: bookingError } = await supabaseAdmin.from('bookings')
-      .select('status, booking_type, created_at').eq('id', bookingId).maybeSingle();
+      .select('status, booking_type, created_at, customer_id, total_amount, payment_mode,' + paymentFields).eq('id', bookingId).maybeSingle();
     if (bookingError) throw bookingError;
-    const candidates = booking && !isInstantExpired(booking) &&
+    const candidates = booking && canDispatch(booking) && !isInstantExpired(booking) &&
       ['PENDING_ASSIGNMENT', 'MANUAL_ASSIGNMENT_REQUIRED'].includes(booking.status)
       ? await getManualAssignmentCandidates(bookingId) : [];
 

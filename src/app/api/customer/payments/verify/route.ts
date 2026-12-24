@@ -8,16 +8,7 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
-    let customerId: string | undefined;
-    try {
-      const session = await requireRole(request, 'customer');
-      if (session) {
-        customerId = session.user_id;
-      }
-    } catch {
-      // Proceed with cryptographic Razorpay signature check
-    }
-
+    const { user_id: customerId } = await requireRole(request, 'customer');
     const body = await request.json();
     const orderId = body.razorpay_order_id;
     const paymentId = body.razorpay_payment_id;
@@ -55,6 +46,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true, bookingId: result.bookingId });
   } catch (error: any) {
     console.error('Payment verify error:', error.message || error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return NextResponse.json({ error: error.status === 401 ? 'Unauthorized' : 'Payment verification unavailable' }, { status: error.status || 500 });
   }
 }

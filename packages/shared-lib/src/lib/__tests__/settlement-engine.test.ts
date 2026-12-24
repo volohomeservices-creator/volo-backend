@@ -59,6 +59,11 @@ vi.mock('../payouts/payout-service', () => {
 
 import { calculateWorkerSettlement, generateSettlementBatch } from '../settlement-engine';
 
+function confirmed(amount: number, worker_id = 'worker-123') {
+  return { worker_id, booking: { worker_id, status: 'COMPLETED', customer_id: 'c', payment_mode: 'ONLINE', total_amount: amount,
+    payments: [{ customer_id: 'c', payment_mode: 'ONLINE', status: 'SUCCESS', amount, razorpay_payment_id: 'pay_test', razorpay_order_id: 'order_test' }] } };
+}
+
 describe('settlement-engine', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -69,8 +74,8 @@ describe('settlement-engine', () => {
     it('returns calculated aggregated settlement values', async () => {
       mockQueries.resolvedValue = {
         data: [
-          { gross_amount: 100, commission_amount: 15, net_amount: 85, status: 'PENDING' },
-          { gross_amount: 200, commission_amount: 30, net_amount: 170, status: 'PAID' }
+          { ...confirmed(100), gross_amount: 100, commission_amount: 15, net_amount: 85, status: 'PENDING' },
+          { ...confirmed(200), gross_amount: 200, commission_amount: 30, net_amount: 170, status: 'PAID' }
         ],
         error: null
       };
@@ -114,7 +119,7 @@ describe('settlement-engine', () => {
       // 1. Fetch pending
       mockQueries.resolvedValue = {
         data: [
-          { id: 's-1', worker_id: 'w-1', gross_amount: 100, commission_amount: 15, net_amount: 85 }
+          { id: 's-1', ...confirmed(100, 'w-1'), gross_amount: 100, commission_amount: 15, net_amount: 85 }
         ],
         error: null
       };

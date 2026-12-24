@@ -1,3 +1,4 @@
+import { paymentFields, requireBookingPayment, visibleStatus, canDispatch } from '@/lib/booking-payment';
 import { expiryMessage, isInstantExpired } from '@/lib/instant-expiry';
 import { z } from 'zod';
 import { validateBody } from '@/lib/zod-validator';
@@ -702,7 +703,7 @@ export async function GET(
 
       let query = supabaseAdmin
         .from('bookings')
-        .select('id, status, payment_mode, booking_type, total_amount, created_at, scheduled_at, service_items(name), customer:users!bookings_customer_id_fkey(full_name, phone), worker:workers(users(full_name, phone))', { count: 'exact' });
+        .select(paymentFields + ',customer_id,id, status, payment_mode, booking_type, total_amount, created_at, scheduled_at, service_items(name), customer:users!bookings_customer_id_fkey(full_name, phone), worker:workers(users(full_name, phone))', { count: 'exact' });
 
       if (status) query = query.eq('status', status);
       if (paymentMode) query = query.eq('payment_mode', paymentMode);
@@ -767,7 +768,7 @@ export async function GET(
       return NextResponse.json({
         bookings: (bookings || []).map((b: any) => ({
           id: b.id,
-          status: b.status,
+          status: visibleStatus(b),
           payment_mode: b.payment_mode,
           booking_type: b.booking_type,
           total_amount: b.total_amount,
@@ -828,7 +829,7 @@ export async function GET(
 
       return NextResponse.json({
         id: bookingData.id,
-        status: bookingData.status,
+        status: visibleStatus(bookingData),
         assignment_expired_at: bookingData.assignment_expired_at,
         booking_type: bookingData.booking_type,
         payment_mode: bookingData.payment_mode,
@@ -873,7 +874,7 @@ export async function GET(
       // Fetch all unassigned jobs
       const { data: unassignedJobs } = await supabaseAdmin
         .from('bookings')
-        .select('id, address_line, lat, lng, created_at, service_items(name), customer:users!bookings_customer_id_fkey(full_name)')
+        .select(paymentFields + ',customer_id,total_amount,payment_mode,id, address_line, lat, lng, created_at, service_items(name), customer:users!bookings_customer_id_fkey(full_name)')
         .eq('status', 'PENDING_ASSIGNMENT')
         .order('created_at', { ascending: false });
 
@@ -883,11 +884,11 @@ export async function GET(
       if (bookingId) {
         const { data: targetJob } = await supabaseAdmin
           .from('bookings')
-          .select('lat, lng, payment_mode, service_items(category_id, skill_tag)')
+          .select('lat, lng, payment_mode, customer_id, total_amount, service_items(category_id, skill_tag),' + paymentFields)
           .eq('id', bookingId)
           .single();
 
-        if (targetJob) {
+        if (targetJob && canDispatch(targetJob)) {
           const serviceMeta = Array.isArray((targetJob as any).service_items)
             ? (targetJob as any).service_items[0]
             : (targetJob as any).service_items;
@@ -949,7 +950,7 @@ export async function GET(
       }
 
       return NextResponse.json({
-        unassigned_jobs: (unassignedJobs || []).map((j: any) => ({
+        unassigned_jobs: (unassignedJobs || []).filter(canDispatch).map((j: any) => ({
           id: j.id,
           customer_name: j.customer?.full_name,
           service_name: j.service_items?.name,
@@ -1913,9 +1914,10 @@ export async function POST(
       }
 
       const { data: target, error: targetError } = await supabaseAdmin.from('bookings')
-        .select('booking_type, created_at, status').eq('id', booking_id).maybeSingle();
+        .select('booking_type, created_at, status, customer_id, total_amount, payment_mode,' + paymentFields).eq('id', booking_id).maybeSingle();
       if (targetError) throw targetError;
       if (!target) return NextResponse.json({ error: 'Booking not found' }, { status: 404 });
+      requireBookingPayment(target);
       if (isInstantExpired(target)) return NextResponse.json({ error: expiryMessage }, { status: 410 });
 
       const supabaseAdminAny: any = supabaseAdmin;
@@ -1980,7 +1982,7 @@ export async function POST(
 
       const { data: currentBooking } = await supabaseAdmin
         .from('bookings')
-        .select('worker_id, customer_id, status, booking_type, created_at')
+        .select('worker_id, customer_id, status, booking_type, created_at, total_amount, payment_mode,' + paymentFields)
         .eq('id', booking_id)
         .single();
 
@@ -1988,6 +1990,7 @@ export async function POST(
         return NextResponse.json({ error: 'Booking not found' }, { status: 404 });
       }
 
+      requireBookingPayment(currentBooking);
       if (isInstantExpired(currentBooking)) return NextResponse.json({ error: expiryMessage }, { status: 410 });
       const old_worker_id = currentBooking.worker_id;
 

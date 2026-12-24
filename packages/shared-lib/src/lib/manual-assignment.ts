@@ -1,3 +1,4 @@
+import { paymentFields, requireBookingPayment } from './booking-payment';
 import { assignmentDeadline, checkAssignmentDeadline } from './instant-expiry';
 import 'server-only';
 import { supabaseAdmin } from './supabase-server';
@@ -50,7 +51,7 @@ export async function createManualAssignmentOffer(
   // 2. Verify booking status
   const { data: booking, error: bookingErr } = await supabaseAdmin
     .from('bookings')
-    .select('status, booking_type, created_at')
+    .select('status, booking_type, created_at, customer_id, total_amount, payment_mode,' + paymentFields)
     .eq('id', bookingId)
     .single();
 
@@ -63,6 +64,8 @@ export async function createManualAssignmentOffer(
   }
 
   checkAssignmentDeadline(booking);
+
+  requireBookingPayment(booking);
 
   // 3. Mark any existing active manual offers for this booking as REASSIGNED (with audit and notification logs)
   const { data: activeOffers } = await supabaseAdmin
@@ -251,7 +254,7 @@ export async function acceptManualAssignmentOffer(
   // 2. Verify booking status
   const { data: booking, error: bookingErr } = await supabaseAdmin
     .from('bookings')
-    .select('status, customer_id, worker_id, booking_type, created_at')
+    .select('status, customer_id, worker_id, booking_type, created_at, total_amount, payment_mode,' + paymentFields)
     .eq('id', bookingId)
     .single();
 
@@ -268,6 +271,8 @@ export async function acceptManualAssignmentOffer(
   }
 
   checkAssignmentDeadline(booking);
+
+  requireBookingPayment(booking);
 
   // Lock and verify this exact offer, partner and booking in one transaction.
   const { data: accepted, error: acceptErr } = await supabaseAdmin.rpc('claim_dispatch', {

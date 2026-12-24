@@ -1,3 +1,4 @@
+import { paymentFields, requireBookingPayment } from '@/lib/booking-payment';
 import { expiryMessage, isInstantExpired } from '@/lib/instant-expiry';
 import { saveWorkPhotos } from '../../../../_shared/work-photos';
 import { bookingStatusUpdateSchema } from '@/lib/schemas';
@@ -41,7 +42,7 @@ export async function PATCH(
     // 1. Fetch the booking row
     const { data: booking, error: fetchErr } = await supabaseAdmin
       .from('bookings')
-      .select('*')
+      .select('*,' + paymentFields)
       .eq('id', id)
       .single();
 
@@ -49,6 +50,7 @@ export async function PATCH(
       return NextResponse.json({ error: 'Booking not found.' }, { status: 404 });
     }
 
+    requireBookingPayment(booking);
     if (isInstantExpired(booking)) return NextResponse.json({ error: expiryMessage }, { status: 410 });
 
     // A. Handle REJECTED case

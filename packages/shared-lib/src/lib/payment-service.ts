@@ -1,3 +1,4 @@
+import { capturedPayment, paymentFields, requireBookingPayment } from './booking-payment';
 import 'server-only';
 import { supabaseAdmin } from './supabase-server';
 import { logAuditAction } from './audit';
@@ -84,7 +85,7 @@ export async function captureOnlinePayment(input: {
 
     const { data: existing, error: fetchErr } = await supabaseAdmin
       .from('payments')
-      .select('id, booking_id, customer_id, status')
+      .select('id, booking_id, customer_id, status, amount, razorpay_payment_id')
       .eq('razorpay_order_id', input.orderId)
       .single();
 
@@ -94,10 +95,14 @@ export async function captureOnlinePayment(input: {
     if (input.customerId && existing.customer_id !== input.customerId) {
       return { success: false, error: 'Access denied' };
     }
-    if (existing.status === 'SUCCESS') {
+    if (existing.status === 'REFUNDED') return { success: false, error: 'Payment already refunded' };
+    if (existing.status === 'SUCCESS' && existing.razorpay_payment_id === input.paymentId) {
       return { success: true, bookingId: existing.booking_id, alreadyProcessed: true };
     }
 
+    if (!await paymentProvider.isCaptured(input.orderId, input.paymentId, Number(existing.amount))) {
+      return { success: false, error: 'Payment capture not confirmed. Please check the booking before paying again.' };
+    }
     const { data: updated, error: updateErr } = await supabaseAdmin
       .from('payments')
       .update({
@@ -112,7 +117,13 @@ export async function captureOnlinePayment(input: {
       .single();
 
     if (updateErr || !updated) {
-      return { success: true, bookingId: existing.booking_id, alreadyProcessed: true };
+      // A webhook may have won the update. Confirm the exact payment before reporting success.
+      const { data: winner } = await supabaseAdmin.from('payments').select('status, razorpay_payment_id')
+        .eq('id', existing.id).maybeSingle();
+      if (winner?.status === 'SUCCESS' && winner.razorpay_payment_id === input.paymentId) {
+        return { success: true, bookingId: existing.booking_id, alreadyProcessed: true };
+      }
+      return { success: false, error: 'Payment confirmation unavailable' };
     }
 
     await supabaseAdmin.from('payment_attempts').insert({
@@ -144,7 +155,7 @@ export async function finalizeBookingFinancials(bookingId: string): Promise<bool
     // 1. Fetch booking details
     const { data: booking, error: bookingErr } = await supabaseAdmin
       .from('bookings')
-      .select('id, customer_id, worker_id, total_amount, payment_mode, service_items(category_id)')
+      .select('id, customer_id, worker_id, total_amount, payment_mode, service_items(category_id),' + paymentFields)
       .eq('id', bookingId)
       .single();
 
@@ -152,6 +163,7 @@ export async function finalizeBookingFinancials(bookingId: string): Promise<bool
       throw bookingErr || new Error('Booking or Worker not found');
     }
 
+    requireBookingPayment(booking);
     const categoryId = (booking as any).service_items?.category_id || null;
     const amount = Number(booking.total_amount);
 
@@ -192,14 +204,12 @@ export async function finalizeBookingFinancials(bookingId: string): Promise<bool
     } else if (booking.payment_mode === 'ONLINE') {
       // Payment was already captured by the platform.
       // Update the existing payment with commission breakdown.
-      await supabaseAdmin
-        .from('payments')
-        .update({
-          admin_commission: commissionAmount,
-          worker_share: workerShare,
-          status: 'SUCCESS'
-        })
-        .eq('booking_id', booking.id);
+      const payment = capturedPayment(booking)!;
+      const { data: confirmed, error: paymentError } = await supabaseAdmin.from('payments')
+        .update({ admin_commission: commissionAmount, worker_share: workerShare })
+        .eq('id', payment.id).eq('status', 'SUCCESS').eq('razorpay_payment_id', payment.razorpay_payment_id)
+        .select('id').maybeSingle();
+      if (paymentError || !confirmed) throw new Error('Cannot settle unconfirmed payment');
 
       // Insert settlement ledger (marked as PENDING to pay the worker later)
       await supabaseAdmin.from('settlement_ledger').insert({

@@ -1,3 +1,4 @@
+import { settlementBooking, canSettle } from '../booking-payment';
 import 'server-only';
 import { supabaseAdmin } from '../supabase-server';
 import { logAuditAction } from '../audit';
@@ -24,12 +25,13 @@ export class PayoutService {
     // 1. Fetch settlements in the batch
     const { data: settlements, error: fetchErr } = await supabaseAdmin
       .from('settlement_ledger')
-      .select('id, worker_id, net_amount')
+      .select('id, worker_id, net_amount,' + settlementBooking)
       .eq('settlement_batch_id', batchId);
 
     if (fetchErr) throw fetchErr;
     if (!settlements || settlements.length === 0) return { success: true, count: 0 };
 
+    if (!settlements.every(canSettle)) throw new Error('Batch contains an unverified booking. Review before payout.');
     // Group settlements by worker_id to consolidate earnings into 1 payout per worker per batch
     const workerTotals = new Map<string, { totalAmount: number; ledgerIds: string[] }>();
     for (const s of settlements) {

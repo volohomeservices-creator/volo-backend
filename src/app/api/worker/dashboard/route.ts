@@ -1,3 +1,4 @@
+import { paymentFields, canDispatch } from '@/lib/booking-payment';
 import { liveAssignmentFilter, isInstantExpired } from '@/lib/instant-expiry';
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
@@ -38,13 +39,13 @@ export async function GET(request: Request) {
       supabaseAdmin.from('workers').select('status, kyc_status, current_lat, current_lng, rating, worker_id_code').eq('id', workerId).single(),
       supabaseAdmin.from('worker_wallets').select('balance').eq('worker_id', workerId).maybeSingle(),
       supabaseAdmin.from('worker_profiles').select('address, city, state, skills, experience, languages, bio').eq('worker_id', workerId).maybeSingle(),
-      supabaseAdmin.from('bookings').select('id, status, booking_type, scheduled_at, created_at, completed_at, total_amount')
+      supabaseAdmin.from('bookings').select('id, status, booking_type, scheduled_at, created_at, completed_at, total_amount, customer_id, payment_mode,' + paymentFields)
         .eq('worker_id', workerId),
       supabaseAdmin.from('notifications').select('id, user_id, title, body, created_at, is_read, data').eq('user_id', workerId).order('created_at', { ascending: false }).limit(50),
       supabaseAdmin.from('worker_live_locations').select('latitude, longitude').eq('worker_id', workerId).maybeSingle(),
       supabaseAdmin.from('worker_job_rejections').select('booking_id').eq('worker_id', workerId),
         supabaseAdmin.from('bookings').select(`
-          id, status, total_amount, lat, lng, address_line, scheduled_at, created_at,
+          id, status, total_amount, lat, lng, address_line, scheduled_at, created_at, customer_id, payment_mode, ${paymentFields},
           service_items(name),
           customer:users!bookings_customer_id_fkey(full_name),
           assignment_queue!inner(status, group_workers, group_expires_at)
@@ -57,7 +58,7 @@ export async function GET(request: Request) {
       supabaseAdmin
         .from('bookings')
         .select(`
-          id, status, address_line, lat, lng, scheduled_at,
+          id, status, address_line, lat, lng, scheduled_at, payment_mode, customer_id, total_amount, ${paymentFields},
           service_items(name),
           customer:users!bookings_customer_id_fkey(full_name, phone)
         `)
@@ -91,7 +92,7 @@ export async function GET(request: Request) {
       }
     }
     const profile = (profileRes.data || {}) as any;
-    const bookings = allBookingsRes.data || [];
+    const bookings = (allBookingsRes.data || []).filter(b => b.status === 'CANCELLED' || canDispatch(b));
     const totalBookingsCount = bookings.length;
     const completedJobsCount = bookings.filter(b => b.status === 'COMPLETED').length;
     const cancelledJobsCount = bookings.filter(b => b.status === 'CANCELLED' || b.status === 'REJECTED').length;
@@ -129,7 +130,7 @@ export async function GET(request: Request) {
     const completed_today = completedTodayBookings.length;
     const today_earnings = completedTodayBookings.reduce((sum, b) => sum + (Number(b.total_amount || 0) * 0.85), 0);
 
-    const formattedActiveJob = activeJob ? {
+    const formattedActiveJob = activeJob && canDispatch(activeJob) ? {
       id: activeJob.id,
       status: activeJob.status,
       address_line: activeJob.address_line,
@@ -149,7 +150,7 @@ export async function GET(request: Request) {
 
     const nowMs = Date.now();
     const eligibleBroadcastBookings = (broadcastingRes.data || []).filter((b: any) => {
-      if (rejectedBookingIds.has(b.id)) return false;
+      if (!canDispatch(b) || rejectedBookingIds.has(b.id)) return false;
 
       const groupExpires = b.assignment_queue?.group_expires_at ? new Date(b.assignment_queue.group_expires_at).getTime() : 0;
       if (groupExpires && groupExpires <= nowMs) {

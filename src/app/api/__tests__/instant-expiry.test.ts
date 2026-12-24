@@ -12,7 +12,7 @@ vi.mock('@/lib/supabase-server', () => ({ supabaseAdmin: { from: (table: string)
 
 const created_at = '2026-10-22T09:30:00+05:30';
 const deadline = Date.parse('2026-10-23T09:30:00+05:30');
-const booking = { booking_type: 'INSTANT', created_at, status: 'MANUAL_ASSIGNMENT_REQUIRED' };
+const booking = { payment_mode: 'COD', booking_type: 'INSTANT', created_at, status: 'MANUAL_ASSIGNMENT_REQUIRED' };
 const rpc = vi.fn();
 const insert = vi.fn();
 const update = vi.fn();

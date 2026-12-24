@@ -1,3 +1,4 @@
+import { settlementBooking, canSettle } from '@/lib/booking-payment';
 import { authErrorResponse } from '@/app/api/_shared/auth-error';
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
@@ -29,6 +30,7 @@ export async function GET(request: Request) {
         id,
         worker_id,
         booking_id,
+        ${settlementBooking},
         gross_amount,
         commission_amount,
         net_amount,
@@ -55,11 +57,16 @@ export async function GET(request: Request) {
     if (!ledgerData || ledgerData.length === 0) {
       const { data: rawLedger } = await supabaseAdmin
         .from('settlement_ledger')
-        .select('*, workers(users(full_name, phone))')
+        .select('*, workers(users(full_name, phone)),' + settlementBooking)
         .order('created_at', { ascending: false })
         .limit(100);
       finalLedger = rawLedger || [];
     }
+
+    finalLedger = (finalLedger || []).map((entry: any) => {
+      const { booking, ...row } = entry;
+      return row.status === 'PENDING' && !canSettle(entry) ? { ...row, status: 'PAYMENT_REVIEW' } : row;
+    });
 
     // 3. Compute Overview Metrics
     let batchPending = 0;

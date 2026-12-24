@@ -51,6 +51,13 @@ export class RazorpayPaymentProvider implements IPaymentProvider {
     return expected === request.signature;
   }
 
+  async isCaptured(orderId: string, paymentId: string, amount: number) {
+    const payment = await getClient().payments.fetch(paymentId);
+    return payment.id === paymentId && payment.order_id === orderId && payment.status === 'captured'
+      && payment.currency === 'INR' && Number(payment.amount) === Math.round(amount * 100)
+      && Number(payment.amount_refunded || 0) === 0;
+  }
+
   async refundPayment(request: PaymentRefundRequest): Promise<PaymentRefundResponse> {
     const client = getClient();
     const refund = await client.payments.refund(request.paymentId, {

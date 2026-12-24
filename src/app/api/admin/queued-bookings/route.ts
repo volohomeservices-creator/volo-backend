@@ -1,3 +1,4 @@
+import { paymentFields, canDispatch } from '@/lib/booking-payment';
 import { liveAssignmentFilter } from '@/lib/instant-expiry';
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
@@ -29,6 +30,7 @@ export async function GET(request: Request) {
       .select(`
         id,
         status,
+        customer_id, payment_mode, total_amount, ${paymentFields},
         address_line,
         created_at,
         customer:users!bookings_customer_id_fkey(full_name, phone),
@@ -54,7 +56,7 @@ export async function GET(request: Request) {
     }
 
     const now = Date.now();
-    const mappedBookings = (bookings || []).map((b: any) => {
+    const mappedBookings = (bookings || []).filter(canDispatch).map((b: any) => {
       const createdAtTime = new Date(b.created_at).getTime();
       const waitingMins = Math.round((now - createdAtTime) / 60000);
 
