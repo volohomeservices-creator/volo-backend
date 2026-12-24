@@ -94,22 +94,13 @@ export async function startAssignment(bookingId: string): Promise<string> {
     throw rpcErr;
   }
 
-  const typedWorkers = (workers || []) as AssignmentQueueWorker[];
+  let typedWorkers = (workers || []) as AssignmentQueueWorker[];
 
-  // 4. If workers array is empty, transition booking to MANUAL_ASSIGNMENT_REQUIRED
+  // 4. Before falling back to MANUAL_ASSIGNMENT_REQUIRED, check for nearby ONLINE + KYC APPROVED
+  //    Partners matching category & required skill whose Android GPS went stale while app was closed/idle.
+  //    If found, automatically trigger the 2-minute broadcast offer to them FIRST instead of jumping straight to manual!
+  let usedStaleGpsFallback = false;
   if (typedWorkers.length === 0) {
-    console.log(`[Assignment Engine] No eligible workers found for booking ${bookingId}`);
-    
-    await supabaseAdmin
-      .from('bookings')
-      .update({
-        status: 'MANUAL_ASSIGNMENT_REQUIRED',
-        updated_at: new Date().toISOString()
-      })
-      .eq('id', bookingId).eq('status', 'PENDING_ASSIGNMENT');
-
-    // Best-effort wake-up alert for nearby ONLINE Partners whose Android GPS went stale while app was closed/idle
-    let staleNearbyIds: string[] = [];
     try {
       const { data: candidateWorkers } = await supabaseAdmin
         .from('workers')
@@ -127,34 +118,85 @@ export async function startAssignment(bookingId: string): Promise<string> {
         return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
       };
 
-      staleNearbyIds = (candidateWorkers || [])
-        .filter((w: any) => {
+      const staleMatches: AssignmentQueueWorker[] = [];
+      const candidateIds = (candidateWorkers || []).map((w: any) => w.id).filter(Boolean);
+
+      if (candidateIds.length > 0) {
+        const [{ data: activeRows }, { data: rejectionRows }, { data: walletRows }] = await Promise.all([
+          supabaseAdmin
+            .from('bookings')
+            .select('worker_id')
+            .in('worker_id', candidateIds)
+            .in('status', ['WORKER_ASSIGNED', 'WORKER_ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS']),
+          supabaseAdmin
+            .from('worker_job_rejections')
+            .select('worker_id')
+            .eq('booking_id', bookingId)
+            .in('worker_id', candidateIds),
+          String(booking.payment_mode || '').toUpperCase() === 'COD'
+            ? supabaseAdmin
+                .from('worker_wallets')
+                .select('worker_id, balance, minimum_balance')
+                .in('worker_id', candidateIds)
+            : Promise.resolve({ data: [] as any[] }),
+        ]);
+
+        const busyIds = new Set((activeRows || []).map((r: any) => r.worker_id));
+        const rejectedIds = new Set((rejectionRows || []).map((r: any) => r.worker_id));
+        const walletMap = new Map<string, { balance: number; minimum_balance: number }>();
+        for (const wl of walletRows || []) {
+          walletMap.set(wl.worker_id, {
+            balance: Number(wl.balance ?? 0),
+            minimum_balance: Number(wl.minimum_balance ?? -500),
+          });
+        }
+        const isCod = String(booking.payment_mode || '').toUpperCase() === 'COD';
+
+        for (const w of candidateWorkers || []) {
+          if (busyIds.has(w.id) || rejectedIds.has(w.id)) continue;
+          if (isCod) {
+            const wl = walletMap.get(w.id);
+            if (!wl || wl.balance < Math.max(-500, wl.minimum_balance)) continue;
+          }
           if (categoryId && (!Array.isArray(w.service_category_ids) || !w.service_category_ids.includes(categoryId))) {
-            return false;
+            continue;
           }
           if (reqSkill) {
-            const prof = Array.isArray(w.worker_profiles) ? w.worker_profiles[0] : w.worker_profiles;
+            const prof = Array.isArray((w as any).worker_profiles) ? (w as any).worker_profiles[0] : (w as any).worker_profiles;
             const skills: string[] = Array.isArray(prof?.skills) ? prof.skills : [];
-            if (!skills.some((s) => String(s).trim().toLowerCase() === reqSkill)) return false;
+            if (!skills.some((s) => String(s).trim().toLowerCase() === reqSkill)) continue;
           }
-          const loc = Array.isArray(w.worker_live_locations) ? w.worker_live_locations[0] : w.worker_live_locations;
-          if (!loc || loc.latitude == null || loc.longitude == null) return false;
-          return distKm(Number(booking.lat), Number(booking.lng), Number(loc.latitude), Number(loc.longitude)) <= radiusKm;
-        })
-        .map((w: any) => w.id);
+          const loc = Array.isArray((w as any).worker_live_locations) ? (w as any).worker_live_locations[0] : (w as any).worker_live_locations;
+          if (!loc || loc.latitude == null || loc.longitude == null) continue;
+          const d = distKm(Number(booking.lat), Number(booking.lng), Number(loc.latitude), Number(loc.longitude));
+          if (d <= radiusKm) {
+            staleMatches.push({ worker_id: w.id, distance_km: Number(d.toFixed(2)) });
+          }
+        }
+      }
 
-      if (staleNearbyIds.length > 0) {
-        await dispatchBulkNotifications({
-          userIds: staleNearbyIds,
-          type: 'BOOKING_REQUEST',
-          title: 'Nearby Job Waiting — Open VOLO',
-          body: 'A customer near you needs service now. Open the app to refresh your GPS and receive the job.',
-          data: { booking_id: bookingId, role: 'worker', wake_up: 'true' },
-        });
+      if (staleMatches.length > 0) {
+        staleMatches.sort((a, b) => a.distance_km - b.distance_km);
+        typedWorkers = staleMatches;
+        usedStaleGpsFallback = true;
+        console.log(`[Assignment Engine] Auto-broadcasting booking ${bookingId} to ${staleMatches.length} nearby ONLINE Partner(s) with stale GPS before manual fallback.`);
       }
     } catch (wakeErr) {
-      console.warn('[Assignment Engine] Stale-GPS wake-up check skipped:', wakeErr);
+      console.warn('[Assignment Engine] Stale-GPS auto-trigger check skipped:', wakeErr);
     }
+  }
+
+  // 4b. Only transition to MANUAL_ASSIGNMENT_REQUIRED when zero nearby eligible/online Partners exist
+  if (typedWorkers.length === 0) {
+    console.log(`[Assignment Engine] No eligible workers found for booking ${bookingId}`);
+    
+    await supabaseAdmin
+      .from('bookings')
+      .update({
+        status: 'MANUAL_ASSIGNMENT_REQUIRED',
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', bookingId).eq('status', 'PENDING_ASSIGNMENT');
 
     // Notify admins
     const { data: admins } = await supabaseAdmin
@@ -164,15 +206,11 @@ export async function startAssignment(bookingId: string): Promise<string> {
 
     if (admins && admins.length > 0) {
       const adminUserIds = admins.map(a => a.id);
-      const staleNote =
-        staleNearbyIds.length > 0
-          ? ` (${staleNearbyIds.length} nearby online Partner(s) had stale GPS >30m and were sent a wake-up alert.)`
-          : '';
       await dispatchBulkNotifications({
         userIds: adminUserIds,
         type: 'LOW_WALLET_BALANCE',
         title: 'Manual Assignment Required',
-        body: `No eligible workers found nearby for booking ${bookingId}. Manual assignment is required.${staleNote}`,
+        body: `No eligible workers found nearby for booking ${bookingId}. Manual assignment is required.`,
         data: { booking_id: bookingId }
       });
     }

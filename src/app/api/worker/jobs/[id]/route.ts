@@ -30,14 +30,36 @@ export async function GET(
       Date.parse(queueData.group_expires_at) > Date.now() &&
       Array.isArray(queueData.group_workers) &&
       queueData.group_workers.some((entry: any) => entry?.worker_id === workerId);
-    if (!assigned && !offered) {
+
+    // Also allow Partners who have an active unexpired Manual Assignment offer for this booking
+    let activeManualOffer: { id: string; expires_at: string | null } | null = null;
+    if (!assigned && !offered && booking.worker_id === null && booking.status === 'MANUAL_ASSIGNMENT_REQUIRED') {
+      const { data: manualRow } = await supabaseAdmin
+        .from('manual_assignment_history')
+        .select('id, expires_at')
+        .eq('booking_id', id)
+        .eq('worker_id', workerId)
+        .eq('status', 'ASSIGNED')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (manualRow && (!manualRow.expires_at || Date.parse(manualRow.expires_at) > Date.now())) {
+        activeManualOffer = manualRow;
+      }
+    }
+
+    if (!assigned && !offered && !activeManualOffer) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403, headers: cacheHeaders });
     }
 
-    const expiresAt = offered ? queueData.group_expires_at :
-      booking.status === 'WORKER_ASSIGNED'
-        ? new Date(Date.parse(booking.updated_at || booking.created_at) + 120000).toISOString()
-        : null;
+    const expiresAt = activeManualOffer
+      ? activeManualOffer.expires_at
+      : offered
+        ? queueData.group_expires_at
+        : booking.status === 'WORKER_ASSIGNED'
+          ? new Date(Date.parse(booking.updated_at || booking.created_at) + 120000).toISOString()
+          : null;
 
     return NextResponse.json({
       id: booking.id,
@@ -52,6 +74,7 @@ export async function GET(
       completed_at: booking.completed_at,
       created_at: booking.created_at,
       expiresAt,
+      manual_offer_id: activeManualOffer?.id || null,
       total_amount: Number(booking.total_amount),
       notes: booking.notes,
       estimated_earnings: Number((booking.total_amount * 0.85).toFixed(2)),
