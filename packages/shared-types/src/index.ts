@@ -155,6 +155,7 @@ export interface ServiceItem {
 }
 
 export interface Booking {
+  material_cost?: number | null;
   id: string;
   customer_id: string;
   worker_id: string | null;

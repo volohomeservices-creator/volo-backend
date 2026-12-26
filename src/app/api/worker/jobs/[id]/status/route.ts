@@ -224,6 +224,9 @@ export async function PATCH(
       targetBookingStatus = 'ARRIVED';
 
     } else if (status === 'COMPLETED') {
+      if (body.materialCost === undefined) {
+        return NextResponse.json({ error: 'Enter material cost in rupees, or 0 if none.' }, { status: 400 });
+      }
       if (currentStatus !== 'IN_PROGRESS') {
         return NextResponse.json({ error: 'Cannot complete work before it has started.' }, { status: 400 });
       }
@@ -253,6 +256,7 @@ export async function PATCH(
       updated_at: new Date().toISOString()
     };
     if (status === 'COMPLETED') {
+      updateData.material_cost = body.materialCost;
       updateData.completed_at = new Date().toISOString();
     }
 
@@ -297,7 +301,7 @@ export async function PATCH(
       notificationBody = 'Your captain has arrived. Share your OTP to begin the service.';
     } else if (status === 'COMPLETED') {
       notificationTitle = 'Service Request Completed';
-      notificationBody = 'Your home service booking has been marked completed. Thank you!';
+      notificationBody = `Service completed. Materials: ₹${body.materialCost?.toFixed(2)}. See your booking for the full bill.`;
     }
 
     await dispatchNotification({

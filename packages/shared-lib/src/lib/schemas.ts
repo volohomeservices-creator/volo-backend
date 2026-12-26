@@ -104,6 +104,9 @@ export const bookingCreateSchema = z.object({
 });
 
 export const bookingStatusUpdateSchema = z.object({
+  materialCost: z.number().min(0).max(99999999.99).refine(
+    value => /^\d+(?:\.\d{1,2})?$/.test(String(value)), 'Use up to two decimal places'
+  ).optional(),
   status: z.string().min(1, 'status is required'),
   reason: z.string().max(500).optional().nullable(),
   otp: z.string().optional().nullable(),

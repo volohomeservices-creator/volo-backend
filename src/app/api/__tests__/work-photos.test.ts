@@ -42,11 +42,25 @@ beforeEach(() => {
   bucket.list.mockResolvedValue({ data: [] });
 });
 
+it.each([undefined, null, '', -1, 1.234, 100000000, 123.45])('validates material cost %s before billing', async materialCost => {
+  status = 'IN_PROGRESS';
+  const response = await complete(new Request('http://localhost', {
+    method: 'PATCH', body: JSON.stringify({ status: 'COMPLETED', materialCost, imageUrls: [url('work-proof/' + photo('after'))] }),
+  }), { params });
+  if (materialCost === 123.45) {
+    expect(response.status).toBe(200);
+    expect(db.update).toHaveBeenCalledWith(expect.objectContaining({ status: 'COMPLETED', material_cost: materialCost }));
+  } else {
+    expect(response.status).toBe(400);
+    expect(db.update).not.toHaveBeenCalled();
+  }
+});
+
 for (const stage of ['before', 'after']) {
   describe(stage, () => {
     beforeEach(() => { status = stage === 'before' ? 'ARRIVED' : 'IN_PROGRESS'; });
     const submit = (urls: string[], otp = '1234') => {
-      const body = stage === 'before' ? { otp, beforeImageUrls: urls } : { status: 'COMPLETED', imageUrls: urls };
+      const body = stage === 'before' ? { otp, beforeImageUrls: urls } : { status: 'COMPLETED', materialCost: 0, imageUrls: urls };
       return (stage === 'before' ? start : complete)(new Request('http://localhost', {
         method: stage === 'before' ? 'POST' : 'PATCH', body: JSON.stringify(body),
       }), { params });
