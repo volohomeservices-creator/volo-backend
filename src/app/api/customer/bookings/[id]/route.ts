@@ -1,3 +1,4 @@
+import { validSlot } from '@/lib/schedule';
 import { customerBooking, paymentFields, canDispatch, capturedPayment } from '@/lib/booking-payment';
 import { isInstantExpired } from '@/lib/instant-expiry';
 import { z } from 'zod';
@@ -220,7 +221,14 @@ export async function PATCH(
       }
     }
     if (body.scheduled_at) {
+      if (body.status || typeof body.scheduled_at !== 'string' || !validSlot(body.scheduled_at)) {
+        return NextResponse.json({ error: 'Choose a valid future slot.' }, { status: 400 });
+      }
+      if (booking.status !== 'PENDING_ASSIGNMENT' || booking.worker_id) {
+        return NextResponse.json({ error: 'Contact support to move a confirmed appointment.' }, { status: 409 });
+      }
       updates.scheduled_at = body.scheduled_at;
+      updates.booking_type = 'SCHEDULED';
     }
 
     const { data: updated, error: updateErr } = await supabaseAdmin
@@ -241,9 +249,9 @@ export async function PATCH(
       try {
         await supabaseAdmin
           .from('assignment_queue')
-          .update({ status: 'CANCELLED', updated_at: new Date().toISOString() })
+          .update({ status: 'FAILED', updated_at: new Date().toISOString() })
           .eq('booking_id', id)
-          .in('status', ['BROADCASTING', 'PENDING', 'PROCESSING']);
+          .in('status', ['BROADCASTING', 'QUEUED', 'PROCESSING']);
       } catch (queueErr) {
         console.error('Failed to cancel assignment queue for booking:', queueErr);
       }

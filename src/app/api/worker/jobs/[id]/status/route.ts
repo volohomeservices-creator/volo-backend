@@ -215,6 +215,9 @@ export async function PATCH(
       if (currentStatus !== 'WORKER_ACCEPTED') {
         return NextResponse.json({ error: 'Cannot start journey yet.' }, { status: 400 });
       }
+      if (booking.scheduled_at && Date.parse(booking.scheduled_at) > Date.now() + 45 * 60000) {
+        return NextResponse.json({ error: 'Journey opens 45 minutes before your appointment.' }, { status: 409 });
+      }
       targetBookingStatus = 'ON_THE_WAY';
 
     } else if (status === 'ARRIVED') {

@@ -1,3 +1,4 @@
+import { dispatchAt, overlaps } from './schedule';
 import { paymentFields, requireBookingPayment } from './booking-payment';
 import { isInstantExpired } from './instant-expiry';
 import 'server-only';
@@ -42,7 +43,7 @@ async function getSystemAdminId(): Promise<string> {
 
 async function findAlertWorkers(
   bookingId: string,
-  booking: { lat: number; lng: number; payment_mode: string },
+  booking: { scheduled_at?: string | null; lat: number; lng: number; payment_mode: string },
   categoryId: string | null,
   skillTag: string | null,
   radiusKm: number,
@@ -98,7 +99,7 @@ async function findAlertWorkers(
         const [{ data: activeRows }, { data: rejectionRows }, { data: walletRows }] = await Promise.all([
           supabaseAdmin
             .from('bookings')
-            .select('worker_id')
+            .select('worker_id, scheduled_at')
             .in('worker_id', candidateIds)
             .in('status', ['WORKER_ASSIGNED', 'WORKER_ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS']),
           supabaseAdmin
@@ -114,7 +115,7 @@ async function findAlertWorkers(
             : Promise.resolve({ data: [] as any[] }),
         ]);
 
-        const busyIds = new Set((activeRows || []).map((r: any) => r.worker_id));
+        const busyIds = new Set((activeRows || []).filter((r: any) => overlaps(booking.scheduled_at, r.scheduled_at)).map((r: any) => r.worker_id));
         const rejectedIds = new Set((rejectionRows || []).map((r: any) => r.worker_id));
         const walletMap = new Map<string, { balance: number; minimum_balance: number }>();
         for (const wl of walletRows || []) {
@@ -174,7 +175,7 @@ export async function startAssignment(bookingId: string): Promise<string> {
     .from('bookings')
     .select(`
       id,
-      status, booking_type, created_at,
+      status, booking_type, scheduled_at, created_at,
       lat,
       lng,
       payment_mode, customer_id, total_amount, ${paymentFields},
@@ -197,6 +198,15 @@ export async function startAssignment(bookingId: string): Promise<string> {
   }
 
   requireBookingPayment(booking);
+  const due = dispatchAt(booking.scheduled_at);
+  if (due) {
+    const { error } = await supabaseAdmin.from('assignment_queue').upsert({
+      booking_id: bookingId, status: 'QUEUED', group_expires_at: due,
+      group_workers: [], all_notified_workers: [], updated_at: new Date().toISOString(),
+    }, { onConflict: 'booking_id' });
+    if (error) throw error;
+    return 'QUEUED';
+  }
   const categoryId = (booking as any).service_items?.category_id || null;
   const skillTag = (booking as any).service_items?.skill_tag || null;
 
@@ -436,7 +446,7 @@ export async function advanceAssignment(queueId: string): Promise<string> {
   // 3. Verify linked booking is still PENDING_ASSIGNMENT
   const { data: booking, error: bookingErr } = await supabaseAdmin
     .from('bookings')
-    .select('status, booking_type, created_at, lat, lng, payment_mode, customer_id, total_amount, service_items(category_id, skill_tag),' + paymentFields)
+    .select('status, booking_type, scheduled_at, created_at, lat, lng, payment_mode, customer_id, total_amount, service_items(category_id, skill_tag),' + paymentFields)
     .eq('id', queue.booking_id)
     .single();
 

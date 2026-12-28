@@ -1,3 +1,4 @@
+import { validSlot } from '@/lib/schedule';
 import { customerBooking, paymentFields } from '@/lib/booking-payment';
 import { bookingCreateSchema } from '@/lib/schemas';
 import { validateBody } from '@/lib/zod-validator';
@@ -66,6 +67,10 @@ export async function POST(request: Request) {
       promo_code, // Extract optional promo code string
       images // array of storage paths in 'booking-images' bucket
     } = body;
+
+    if (scheduled_at != null && !validSlot(scheduled_at)) {
+      return NextResponse.json({ error: 'Please choose an available future time slot.' }, { status: 400 });
+    }
 
     if (!service_item_id || !address || !latitude || !longitude) {
       return NextResponse.json({ error: 'Missing required booking fields.' }, { status: 400 });
@@ -397,7 +402,7 @@ export async function POST(request: Request) {
         type: 'BOOKING_CREATED',
         title: isScheduled ? '📅 Scheduled Booking Confirmed' : 'Booking Confirmed',
         body: isScheduled
-          ? `Your service request for ${item.name} is scheduled for ${formattedDate}. Certified captain matching is underway.`
+          ? `Your service request for ${item.name} is scheduled for ${formattedDate}. We’ll notify you when a Partner accepts.`
           : `Your service request for ${item.name} is successfully registered. Matching nearby certified captains.`,
         data: { booking_id: booking.id, is_scheduled: isScheduled }
       });

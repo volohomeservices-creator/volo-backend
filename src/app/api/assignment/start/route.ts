@@ -39,6 +39,7 @@ export async function POST(request: Request) {
 
     const result = await startAssignment(bookingId);
 
+    if (result === 'QUEUED') return NextResponse.json({ success: true, status: result });
     return NextResponse.json({
       success: true,
       queueId: result,

@@ -1,3 +1,4 @@
+import { remindPartners } from './reminders';
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-server';
 import { startAssignment, advanceAssignment } from '@/lib/assignment-engine';
@@ -8,8 +9,7 @@ export async function POST(request: Request) {
     const cronSecret = process.env.CRON_SECRET;
     const clientSecret = request.headers.get('x-cron-secret');
 
-    // Only enforce if CRON_SECRET is configured
-    if (cronSecret && clientSecret !== cronSecret) {
+    if (!cronSecret || clientSecret !== cronSecret) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
@@ -23,7 +23,7 @@ export async function POST(request: Request) {
       .from('assignment_queue')
       .select('id, booking_id, status, group_expires_at')
       .or(`and(status.eq.BROADCASTING,group_expires_at.lt.${nowIso}),and(status.eq.QUEUED,group_expires_at.lt.${nowIso})`)
-      .limit(50);
+      .order('group_expires_at').limit(50);
 
     if (queryErr) {
       console.error('Error querying expired queues:', queryErr);
@@ -40,7 +40,13 @@ export async function POST(request: Request) {
       try {
         processed++;
         if (queue.status === 'QUEUED') {
-          // Scheduled booking ready to start
+          // Lease due rows so concurrent ticks cannot double-broadcast. A crash retries in a minute.
+          const lease = await supabaseAdmin.from('assignment_queue')
+            .update({ group_expires_at: new Date(Date.now() + 60000).toISOString() })
+            .eq('id', queue.id).eq('status', 'QUEUED').lt('group_expires_at', nowIso)
+            .select('id').maybeSingle();
+          if (lease.error) throw lease.error;
+          if (!lease.data) continue;
           await startAssignment(queue.booking_id);
           advanced++;
         } else if (queue.status === 'BROADCASTING') {
@@ -58,6 +64,7 @@ export async function POST(request: Request) {
       }
     }
 
+    await remindPartners(Date.now());
     return NextResponse.json({
       processed,
       advanced,

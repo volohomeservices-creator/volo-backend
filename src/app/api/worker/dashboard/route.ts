@@ -64,6 +64,7 @@ export async function GET(request: Request) {
         `)
         .eq('worker_id', workerId)
         .in('status', ['WORKER_ACCEPTED', 'ON_THE_WAY', 'ARRIVED', 'IN_PROGRESS'])
+        .or(`status.neq.WORKER_ACCEPTED,scheduled_at.is.null,scheduled_at.lte.${new Date().toISOString()}`)
         .order('updated_at', { ascending: false })
         .limit(1)
         .maybeSingle()
@@ -96,7 +97,7 @@ export async function GET(request: Request) {
     const totalBookingsCount = bookings.length;
     const completedJobsCount = bookings.filter(b => b.status === 'COMPLETED').length;
     const cancelledJobsCount = bookings.filter(b => b.status === 'CANCELLED' || b.status === 'REJECTED').length;
-    const inProgressJobsCount = bookings.filter(b => ['IN_PROGRESS', 'ON_THE_WAY', 'ARRIVED', 'WORKER_ACCEPTED'].includes(b.status)).length;
+    const inProgressJobsCount = bookings.filter(b => ['IN_PROGRESS', 'ON_THE_WAY', 'ARRIVED'].includes(b.status) || (b.status === 'WORKER_ACCEPTED' && (!b.scheduled_at || Date.parse(b.scheduled_at) <= Date.now()))).length;
     const notificationsRaw = notificationsRes.data || [];
     const filteredNotifications = await filterRealNotifications(notificationsRaw, workerId);
     const notifications = filteredNotifications.slice(0, 25);

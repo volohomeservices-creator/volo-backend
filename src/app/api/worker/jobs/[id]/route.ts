@@ -89,6 +89,7 @@ export async function GET(
       lat: booking.lat,
       lng: booking.lng,
       scheduled_at: booking.scheduled_at,
+      attendance_confirmed_at: booking.attendance_confirmed_at,
       started_at: booking.started_at,
       completed_at: booking.completed_at,
       created_at: booking.created_at,
