@@ -6,8 +6,8 @@ import { supabaseAdmin as supabaseAdminOriginal } from '@/lib/supabase-server';
 const supabaseAdmin: any = supabaseAdminOriginal;
 
 const ACTIVE_BOOKING_STATUSES = [
-  'PENDING',
   'PENDING_ASSIGNMENT',
+  'MANUAL_ASSIGNMENT_REQUIRED',
   'WORKER_ASSIGNED',
   'WORKER_ACCEPTED',
   'ON_THE_WAY',
@@ -110,22 +110,20 @@ export async function PATCH(
           .insert({
             id: targetUserId,
             status: 'OFFLINE',
-            is_available: false,
             kyc_status: 'PENDING',
-            updated_at: nowIso,
           });
         if (insertWorkerErr) throw insertWorkerErr;
       } else {
         await supabaseAdmin
           .from('workers')
-          .update({ status: 'OFFLINE', is_available: false, updated_at: nowIso })
+          .update({ status: 'OFFLINE' })
           .eq('id', targetUserId);
       }
     } else {
       // Switching worker -> customer: keep historical worker/KYC records, just take them offline.
       await supabaseAdmin
         .from('workers')
-        .update({ status: 'OFFLINE', is_available: false, updated_at: nowIso })
+        .update({ status: 'OFFLINE' })
         .eq('id', targetUserId);
     }
 
